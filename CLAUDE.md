@@ -38,7 +38,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 ## Snowballs
 
 - The rules are numbers in `SNOWBALL` (`shared/src/snowball.ts`): snowballs carried, reload time, hits to knock out, speed and so on.
-- `flySnowball` moves a snowball and finds what it hits. The server uses it to decide hits, and the client uses it only to draw snowballs between snapshots and the aiming line (`client/src/game/aim-line.ts`).
+- `flySnowball` moves a snowball and finds what it hits. The server uses it to decide hits, and the client uses it only to draw between snapshots.
 - Throwing and reloading are part of each input step, so the server limits them the same way as movement. `server/src/game/world.ts` keeps hits, knockouts and the return to a spawn.
 - A thrower sees their own snowball only after the server answers, and hits use where players are on the server. Aiming over a slow connection therefore needs some lead.
 
@@ -119,7 +119,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 
 - First person camera, like CS
 - Players carry 5 snowballs
-- A line shows where a snowball will fly
+- No aiming line. It was tried and removed.
 - Hits give points, and the player with the most points wins
 - Hosting: client on Cloudflare, server on Bek's Mac behind a Cloudflare Tunnel, deployed from GitHub
 - All playing happens in rooms that players make and share with friends, with a password if they like. There is no open game on the main page, but it lists public rooms that everyone can join.

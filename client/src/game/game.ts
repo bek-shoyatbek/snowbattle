@@ -12,7 +12,6 @@ import {
 import * as THREE from 'three';
 import { connect } from '../net/connection';
 import { forgetPassword, playerName, room, savedPassword } from '../net/room';
-import { AimLine } from './aim-line';
 import { BattleSounds } from './battle-sounds';
 import { startControls } from './controls';
 import { LocalPlayer } from './local-player';
@@ -77,7 +76,6 @@ interface Session {
   scenery: THREE.Object3D;
   others: OtherPlayers;
   snowballs: Snowballs;
-  aimLine: AimLine;
   sounds: BattleSounds;
   /** Set by the first snapshot. */
   player?: LocalPlayer;
@@ -118,7 +116,6 @@ export function startGame(
     dispose(session.scenery);
     dispose(session.others.group);
     dispose(session.snowballs.group);
-    dispose(session.aimLine.group);
     session = undefined;
     unsent = [];
   };
@@ -143,7 +140,6 @@ export function startGame(
           scenery: buildMap(map),
           others: new OtherPlayers(),
           snowballs: new Snowballs(map),
-          aimLine: new AimLine(map),
           sounds: new BattleSounds(map, speaker.play),
           out: false,
         };
@@ -152,7 +148,7 @@ export function startGame(
         controls.yaw = message.data.yaw;
         controls.pitch = 0;
         winter.cover(map);
-        winter.scene.add(session.scenery, session.others.group, session.snowballs.group, session.aimLine.group);
+        winter.scene.add(session.scenery, session.others.group, session.snowballs.group);
         break;
       }
       case 'locked': {
@@ -241,8 +237,6 @@ export function startGame(
       session.sounds.moveSelf(session.player.position);
       session.others.update(now, camera.position);
       session.snowballs.update(session.others.serverTime(now), seconds);
-      session.aimLine.group.visible = !session.out;
-      session.aimLine.update({ x, y, z }, controls.yaw, controls.pitch, session.others.bodies());
     }
     camera.rotation.set(controls.pitch, controls.yaw, 0);
     winter.update(seconds, camera.position);

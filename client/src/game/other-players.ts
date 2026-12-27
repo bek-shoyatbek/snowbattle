@@ -1,4 +1,4 @@
-import { PLAYER, bodyAt, type Box, type OtherPlayer, type ServerEvents, type Vec3 } from '@snowbattle/shared';
+import { PLAYER, type OtherPlayer, type ServerEvents, type Vec3 } from '@snowbattle/shared';
 import * as THREE from 'three';
 import { wrapAngle } from './controls';
 import { createFigure, type Figure } from './figure';
@@ -52,11 +52,6 @@ export class OtherPlayers {
       }
       figure.samples.push({ ...other, time });
     }
-  }
-
-  /** The space each player takes up where they are drawn. */
-  bodies(): Box[] {
-    return [...this.figures.values()].map(({ body }) => bodyAt(body.position));
   }
 
   /** The server clock at `now` on the browser clock. */
