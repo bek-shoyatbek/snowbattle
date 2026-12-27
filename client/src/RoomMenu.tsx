@@ -1,29 +1,108 @@
-import { ROOM, findMap, type Room } from '@snowbattle/shared';
+import { MAX_NAME_LENGTH, ROOM, cleanName, findMap, type PublicRoom, type Room } from '@snowbattle/shared';
 import { useRef, useState, type InputHTMLAttributes } from 'react';
+import { Icon, isIcon } from './Icon';
 import { isTouchDevice } from './game/touch';
-import { openNewRoom, openRoom, roomLink, savedPassword } from './net/room';
+import { logIn, openNewRoom, openRoom, playerName, roomLink, savedPassword } from './net/room';
+
+/** Asks what to call the player. There are no accounts, so this is all there is to logging in. */
+export function LogIn() {
+  const [name, setName] = useState(playerName);
+  return (
+    <form
+      className="room-menu"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (cleanName(name)) logIn(cleanName(name));
+      }}
+    >
+      <div className="row">
+        <input
+          autoFocus
+          placeholder="Your name"
+          aria-label="Your name"
+          autoComplete="nickname"
+          spellCheck={false}
+          maxLength={MAX_NAME_LENGTH}
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <button type="submit">
+          <Icon name="join" />
+          Log in
+        </button>
+      </div>
+    </form>
+  );
+}
+
+/** The public rooms, for joining one. `rooms` is missing until the server has sent them. */
+export function PublicRooms({ rooms }: { rooms: PublicRoom[] | undefined }) {
+  return (
+    <section className="room-menu">
+      <h2>Public rooms</h2>
+      {!rooms && <Spinner />}
+      {rooms?.length === 0 && <p>No rooms yet</p>}
+      <ul className="rooms">
+        {rooms?.map(({ code, mapId, players }) => (
+          <li key={code}>
+            <MapName id={mapId} />
+            <Players count={players} />
+            {players < ROOM.maxPlayers ? (
+              <a className="button" href={roomLink({ code, mapId, locked: false, isPublic: true })}>
+                <Icon name="join" />
+                Join
+              </a>
+            ) : (
+              <span className="full">Full</span>
+            )}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
 
 /** Makes a room and opens it. */
 export function NewRoom() {
+  const [isPublic, setPublic] = useState(false);
   const [password, setPassword] = useState('');
   return (
-    <div className="room-menu">
-      <p>Pick a map to make a room, then send friends its link</p>
+    <section className="room-menu">
+      <h2>New room</h2>
       <div className="row">
-        <PasswordField
-          placeholder="Password (optional)"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
+        <label className="button">
+          <input type="radio" name="who" checked={!isPublic} onChange={() => setPublic(false)} />
+          <Icon name="lock" />
+          Private
+        </label>
+        <label className="button">
+          <input type="radio" name="who" checked={isPublic} onChange={() => setPublic(true)} />
+          <Icon name="globe" />
+          Public
+        </label>
       </div>
-      <div className="row">
+      {!isPublic && (
+        <div className="row">
+          <PasswordField
+            placeholder="Password (optional)"
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </div>
+      )}
+      <div className="row maps">
         {ROOM.mapIds.map((id) => (
-          <button type="button" key={id} onClick={() => openNewRoom(id, password.trim())}>
-            {findMap(id)!.name}
+          <button
+            type="button"
+            key={id}
+            aria-label={`Make a room: ${findMap(id)!.name}`}
+            onClick={() => openNewRoom(id, isPublic, isPublic ? '' : password.trim())}
+          >
+            <MapName id={id} />
           </button>
         ))}
       </div>
-    </div>
+    </section>
   );
 }
 
@@ -38,17 +117,51 @@ export function PasswordForm({ room, wrong }: { room: Room; wrong: boolean }) {
         if (password.trim()) openRoom(room, password.trim());
       }}
     >
-      <p role="status">{wrong ? 'That password is wrong. Try again.' : 'This room has a password.'}</p>
+      <p role="status">{wrong && 'Wrong password'}</p>
       <div className="row">
         <PasswordField
           placeholder="Password"
           value={password}
           onChange={(event) => setPassword(event.target.value)}
         />
-        <button type="submit">Join</button>
+        <button type="submit">
+          <Icon name="join" />
+          Join
+        </button>
       </div>
-      <a href="/">Leave the room</a>
+      <LeaveButton />
     </form>
+  );
+}
+
+function MapName({ id }: { id: string }) {
+  return (
+    <span className="with-icon">
+      {isIcon(id) && <Icon name={id} />}
+      {findMap(id)?.name ?? id}
+    </span>
+  );
+}
+
+export function Players({ count }: { count: number }) {
+  return (
+    <span className="with-icon players" role="img" aria-label={`${count} of ${ROOM.maxPlayers} players`}>
+      <Icon name="players" />
+      {count}/{ROOM.maxPlayers}
+    </span>
+  );
+}
+
+export function Spinner() {
+  return <span className="spinner" role="status" aria-label="Connecting to the server" />;
+}
+
+function LeaveButton() {
+  return (
+    <a className="button leave" href="/">
+      <Icon name="leave" />
+      Leave
+    </a>
   );
 }
 
@@ -91,12 +204,22 @@ export function Invite({ room, online, full }: { room: Room; online: number; ful
     }
   };
 
+  const action = canShare ? 'Share the link' : copied ? 'Copied' : 'Copy the link';
   return (
     <div className="room-menu">
-      <p role="status">
-        {full
-          ? 'This room is full. You get in as soon as someone leaves.'
-          : `Friends who open this link play here with you. Players: ${online}/${ROOM.maxPlayers}`}
+      <p className="facts">
+        <span role="img" aria-label={room.isPublic ? 'Public room' : 'Private room'}>
+          <Icon name={room.isPublic ? 'globe' : 'lock'} />
+        </span>
+        {full ? 'Room full' : <Players count={online} />}
+        {password && (
+          <span className="with-icon">
+            <span role="img" aria-label="Password">
+              <Icon name="key" />
+            </span>
+            {password}
+          </span>
+        )}
       </p>
       <div className="row">
         <input
@@ -106,16 +229,11 @@ export function Invite({ room, online, full }: { room: Room; online: number; ful
           aria-label="Link to this room"
           onFocus={(event) => event.target.select()}
         />
-        <button type="button" onClick={() => void invite()}>
-          {canShare ? 'Share' : copied ? 'Copied' : 'Copy link'}
+        <button type="button" aria-label={action} title={action} onClick={() => void invite()}>
+          <Icon name={canShare ? 'share' : copied ? 'check' : 'copy'} />
         </button>
       </div>
-      {password && (
-        <p>
-          They also need the password: <strong>{password}</strong>
-        </p>
-      )}
-      <a href="/">Leave the room</a>
+      <LeaveButton />
     </div>
   );
 }

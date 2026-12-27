@@ -1,7 +1,7 @@
 import { PLAYER, forestParts, type Box, type GameMap, type Vec3 } from '@snowbattle/shared';
 
 /** Metres between two footsteps. */
-const STRIDE = 1.9;
+export const STRIDE = 1.9;
 /** Moving further than this at once is a respawn, not a walk. */
 const TELEPORT_METRES = 3;
 const TOUCHING_METRES = 0.02;

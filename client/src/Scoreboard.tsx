@@ -1,5 +1,5 @@
 import type { Score, ServerEvents } from '@snowbattle/shared';
-import { playerColor } from './game/other-players';
+import { outfitOf } from './game/figure';
 
 const SHORT_LIST = 5;
 
@@ -35,10 +35,10 @@ export function MatchResult({ match, playerId }: Props) {
 function Scores({ scores, playerId }: { scores: Score[]; playerId: string }) {
   return (
     <ol className="scores">
-      {scores.map(({ id, name, points }) => (
+      {scores.map(({ id, number, name, points }) => (
         <li key={id} className={id === playerId ? 'you' : undefined}>
-          <span className="coat" style={{ background: playerColor(id) }} />
-          <span>{id === playerId ? 'You' : name}</span>
+          <span className="coat" style={{ background: outfitOf(number).coat }} />
+          <span className="name">{name}</span>
           <span className="points">{points}</span>
         </li>
       ))}

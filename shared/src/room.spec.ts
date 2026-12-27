@@ -12,8 +12,9 @@ describe('room links', () => {
     for (let first = 0; first < 256; first += 8) {
       const code = roomCode(Uint8Array.from({ length: 8 }, (_, i) => first + i));
       for (const mapId of ROOM.mapIds) {
-        for (const locked of [true, false]) {
-          expect(read(roomQuery({ code, mapId, locked }))).toEqual({ code, mapId, locked });
+        for (const [locked, isPublic] of [[false, false], [true, false], [false, true]] as const) {
+          const room = { code, mapId, locked, isPublic };
+          expect(read(roomQuery(room))).toEqual(room);
         }
       }
     }
@@ -24,6 +25,10 @@ describe('room links', () => {
     expect(read('room=short&map=house')).toBeUndefined();
     expect(read('room=ABCDEFGH&map=house')).toBeUndefined();
     expect(read('room=abcdefgh&map=moon')).toMatchObject({ code: 'abcdefgh', mapId: ROOM.mapIds[0] });
+  });
+
+  it('never makes a room with a password public', () => {
+    expect(read('room=abcdefgh&map=house&public=1&locked=1')).toMatchObject({ locked: true, isPublic: false });
   });
 
   it('only offers maps that exist and have a spawn for everyone', () => {

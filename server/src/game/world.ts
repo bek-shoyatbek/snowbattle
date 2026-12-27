@@ -26,7 +26,9 @@ const SILENT_AFTER_SECONDS = 0.5;
 const LOWEST_Y = -20;
 
 interface Player {
-  name: string;
+  number: number;
+  /** Missing until the player has sent one. */
+  name?: string;
   move: MoveState;
   yaw: number;
   pitch: number;
@@ -67,7 +69,7 @@ export class World {
     if (this.players.size === 0) this.startMatch();
     const spawn = this.takeSpawn();
     this.players.set(id, {
-      name: this.freeName(),
+      number: this.freeNumber(),
       ...spawn,
       pitch: 0,
       waiting: [],
@@ -123,8 +125,9 @@ export class World {
     if (!self) return undefined;
     const others = [...this.players]
       .filter(([otherId, { outFor }]) => otherId !== id && outFor === 0)
-      .map(([otherId, { move, yaw, pitch }]) => ({
+      .map(([otherId, { number, move, yaw, pitch }]) => ({
         id: otherId,
+        number,
         position: move.position,
         yaw,
         pitch,
@@ -145,9 +148,20 @@ export class World {
     };
   }
 
+  rename(id: string, name: string): void {
+    const player = this.players.get(id);
+    if (player) player.name = name;
+  }
+
   match(): ServerEvents['match'] {
     const scores = [...this.players]
-      .map(([id, { name, points, knockouts }]) => ({ id, name, points, knockouts }))
+      .map(([id, { number, name, points, knockouts }]) => ({
+        id,
+        number,
+        name: name ?? `Player ${number}`,
+        points,
+        knockouts,
+      }))
       .sort((a, b) => b.points - a.points);
     return { secondsLeft: Math.ceil(this.matchLeft), over: this.matchOver, scores };
   }
@@ -172,12 +186,12 @@ export class World {
     }
   }
 
-  /** The lowest "Player N" that nobody has. */
-  private freeName(): string {
-    const taken = new Set([...this.players.values()].map(({ name }) => name));
+  /** The lowest player number that nobody has. */
+  private freeNumber(): number {
+    const taken = new Set([...this.players.values()].map(({ number }) => number));
     let number = 1;
-    while (taken.has(`Player ${number}`)) number++;
-    return `Player ${number}`;
+    while (taken.has(number)) number++;
+    return number;
   }
 
   private useSteps(id: string, player: Player): void {

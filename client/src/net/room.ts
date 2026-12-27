@@ -1,7 +1,20 @@
-import { readRoom, roomCode, roomQuery, type Room } from '@snowbattle/shared';
+import { cleanName, readRoom, roomCode, roomQuery, type Room } from '@snowbattle/shared';
 
-/** The room this page was opened for, or undefined on the page for making one. */
-export const room = readRoom(new URLSearchParams(window.location.search));
+const NAME_KEY = 'name';
+
+/** What this browser's player is called, or empty before they log in. */
+export const playerName = cleanName(localStorage.getItem(NAME_KEY) ?? '');
+
+/** Loads the page again, which then uses the name. */
+export function logIn(name: string): void {
+  localStorage.setItem(NAME_KEY, name);
+  window.location.reload();
+}
+
+/** The room this page was opened for, or undefined on the main page. Nobody joins without a name. */
+export const room = playerName
+  ? readRoom(new URLSearchParams(window.location.search))
+  : undefined;
 
 /** The address that brings a friend into `target`. */
 export const roomLink = (target: Room) => `${window.location.origin}/?${roomQuery(target)}`;
@@ -11,9 +24,9 @@ export const savedPassword = () => (room && sessionStorage.getItem(room.code)) ?
 export const forgetPassword = () => room && sessionStorage.removeItem(room.code);
 
 /** Opens a new room on this map. The server starts it when the page connects. */
-export function openNewRoom(mapId: string, password: string): void {
+export function openNewRoom(mapId: string, isPublic: boolean, password: string): void {
   const code = roomCode(crypto.getRandomValues(new Uint8Array(8)));
-  openRoom({ code, mapId, locked: password !== '' }, password);
+  openRoom({ code, mapId, locked: password !== '', isPublic }, password);
 }
 
 /** Loads the page again for `target`, which then connects with the password. */

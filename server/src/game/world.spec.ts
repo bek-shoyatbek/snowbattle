@@ -178,6 +178,8 @@ describe('World snowballs', () => {
     world.removePlayer('a');
     world.addPlayer('a');
     expect(world.match().scores.map(({ id, name }) => id + name)).toEqual(['bPlayer 2', 'aPlayer 1']);
+    // Players look like their number, so it has to be the same in both places.
+    expect(see('b').others).toMatchObject([{ id: 'a', number: 1 }]);
 
     beforeMatch();
     play(1.2, { throwing: true });

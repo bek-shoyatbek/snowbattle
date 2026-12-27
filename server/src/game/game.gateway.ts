@@ -18,7 +18,7 @@ import {
   type ServerMessage,
 } from '@snowbattle/shared';
 import { WebSocket } from 'ws';
-import { parseInput, parseJoin, parsePing } from './parse-message.js';
+import { parseInput, parseJoin, parseName, parsePing } from './parse-message.js';
 import { World } from './world.js';
 
 const UPDATES_PER_SECOND = 30;
@@ -30,6 +30,8 @@ const CHECK_EVERY_MS = 10_000;
  * player to return sets it again. Store them if rooms have to last longer.
  */
 const KEEP_PASSWORD_MS = 24 * 60 * 60 * 1000;
+/** Most public rooms the main page gets, so that the list stays small. */
+const MAX_LISTED = 50;
 
 /** The running game of one room. It exists while someone is in it, or longer with a password. */
 interface Game {
@@ -37,6 +39,8 @@ interface Game {
   code: string;
   /** Set by the first player, or empty when anyone with the link can join. */
   password: string;
+  /** Decided by the first player's link. */
+  isPublic: boolean;
   world: World;
   players: Map<WebSocket, string>;
   /** The match as last sent, because only changes are sent. */
@@ -56,6 +60,8 @@ export class GameGateway
   private readonly gameOf = new Map<WebSocket, Game>();
   /** Who still has to send the password, and for which room. */
   private readonly asked = new Map<WebSocket, Room>();
+  /** Who is on the main page, looking at the public rooms. */
+  private readonly lobby = new Set<WebSocket>();
   /** Who answered since the last check. */
   private readonly awake = new WeakSet<WebSocket>();
   private timer?: NodeJS.Timeout;
@@ -79,7 +85,9 @@ export class GameGateway
   handleConnection(socket: WebSocket, { url = '' }: IncomingMessage): void {
     const room = readRoom(new URLSearchParams(url.split('?')[1]));
     if (!room) {
-      socket.close();
+      this.lobby.add(socket);
+      this.watch(socket);
+      this.send(socket, this.publicRooms());
       return;
     }
     if (room.locked || this.games.get(room.code)?.password) {
@@ -114,16 +122,17 @@ export class GameGateway
     const playerId = randomUUID();
     this.gameOf.set(socket, game);
     game.players.set(socket, playerId);
-    this.awake.add(socket);
-    socket.on('pong', () => this.awake.add(socket));
+    this.watch(socket);
     const { yaw } = game.world.addPlayer(playerId);
     this.logger.log(`Player ${playerId} connected`);
 
     this.send(socket, { event: 'welcome', data: { playerId, mapId: game.world.map.id, yaw } });
     this.broadcastOnline(game);
+    if (game.isPublic) this.broadcastRooms();
   }
 
   handleDisconnect(socket: WebSocket): void {
+    this.lobby.delete(socket);
     this.asked.delete(socket);
     const game = this.gameOf.get(socket);
     const playerId = game?.players.get(socket);
@@ -135,12 +144,21 @@ export class GameGateway
     game.emptySince = performance.now();
     if (game.players.size === 0 && !game.password) this.games.delete(game.code);
     else this.broadcastOnline(game);
+    if (game.isPublic) this.broadcastRooms();
   }
 
   @SubscribeMessage('ping')
   handlePing(@MessageBody() body: unknown): ServerMessage | undefined {
     const ping = parsePing(body);
     return ping && { event: 'pong', data: ping };
+  }
+
+  @SubscribeMessage('name')
+  handleName(@ConnectedSocket() socket: WebSocket, @MessageBody() body: unknown): void {
+    const game = this.gameOf.get(socket);
+    const playerId = game?.players.get(socket);
+    const named = parseName(body);
+    if (game && playerId && named) game.world.rename(playerId, named.name);
   }
 
   @SubscribeMessage('input')
@@ -155,6 +173,7 @@ export class GameGateway
     const game: Game = {
       code: room.code,
       password,
+      isPublic: room.isPublic,
       world: new World(findMap(room.mapId)!),
       players: new Map(),
       sentMatch: '',
@@ -191,7 +210,7 @@ export class GameGateway
 
   /** Without this, a phone that lost its connection would keep its place in a room for minutes. */
   private dropSilent(): void {
-    for (const socket of this.gameOf.keys()) {
+    for (const socket of [...this.gameOf.keys(), ...this.lobby]) {
       if (!this.awake.delete(socket)) {
         socket.terminate();
         continue;
@@ -205,6 +224,27 @@ export class GameGateway
     for (const { code, players, emptySince } of this.games.values()) {
       if (players.size === 0 && emptySince < oldest) this.games.delete(code);
     }
+  }
+
+  /** Lets `dropSilent` know that the browser still answers. */
+  private watch(socket: WebSocket): void {
+    this.awake.add(socket);
+    socket.on('pong', () => this.awake.add(socket));
+  }
+
+  /** The fullest rooms first, and those without a place last. */
+  private publicRooms(): ServerMessage {
+    const rooms = [...this.games.values()]
+      .filter(({ isPublic }) => isPublic)
+      .map(({ code, world, players }) => ({ code, mapId: world.map.id, players: players.size }))
+      .sort((a, b) => (b.players % ROOM.maxPlayers) - (a.players % ROOM.maxPlayers))
+      .slice(0, MAX_LISTED);
+    return { event: 'rooms', data: { rooms } };
+  }
+
+  private broadcastRooms(): void {
+    const message = this.publicRooms();
+    for (const socket of this.lobby) this.send(socket, message);
   }
 
   private broadcastOnline({ players }: Game): void {

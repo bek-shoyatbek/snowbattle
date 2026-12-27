@@ -1,5 +1,6 @@
 import type { Vec3 } from './map.js';
 import type { MoveInput, MoveState } from './movement.js';
+import type { PublicRoom } from './room.js';
 import type { Snowball } from './snowball.js';
 
 /**
@@ -13,6 +14,8 @@ export interface ClientEvents {
   ping: { sentAt: number };
   /** Answers `locked`. Each connection gets one try. */
   join: { password: string };
+  /** Sent after `welcome`. Until then, and without one, the player is called "Player 1" or so. */
+  name: { name: string };
   /** What the player did, one entry per movement step, oldest first. */
   input: { steps: InputStep[] };
 }
@@ -35,6 +38,8 @@ export interface InputStep extends MoveInput {
 export interface ServerEvents {
   /** Sent once, when the player is in the game. `yaw` is where to look first. */
   welcome: { playerId: string; mapId: string; yaw: number };
+  /** Public rooms, for the main page. Sent to connections without a room, at once and at every change. */
+  rooms: { rooms: PublicRoom[] };
   /** Sent instead of `welcome` when the room needs a password, and again when that was `wrong`. */
   locked: { wrong: boolean };
   /** Sent instead of `welcome` when the room has no place left. The server then disconnects. */
@@ -80,6 +85,8 @@ export interface ServerEvents {
 
 export interface Score {
   id: string;
+  /** The lowest from 1 that nobody else in the game has. It decides how they look. */
+  number: number;
   name: string;
   points: number;
   knockouts: number;
@@ -87,6 +94,8 @@ export interface Score {
 
 export interface OtherPlayer {
   id: string;
+  /** The same as in their `Score`. */
+  number: number;
   position: Vec3;
   yaw: number;
   pitch: number;

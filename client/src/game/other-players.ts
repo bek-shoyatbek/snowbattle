@@ -1,36 +1,35 @@
-import { PLAYER, bodyAt, type Box, type OtherPlayer, type ServerEvents } from '@snowbattle/shared';
+import { PLAYER, bodyAt, type Box, type OtherPlayer, type ServerEvents, type Vec3 } from '@snowbattle/shared';
 import * as THREE from 'three';
 import { wrapAngle } from './controls';
+import { createFigure, type Figure } from './figure';
 import { dispose } from './scene';
+import { STRIDE } from './walker';
 
 /**
  * Others are drawn slightly in the past, so there are normally two known
  * positions to move between.
  */
 const DELAY_MS = 100;
-const COLORS = ['#d9483b', '#2f7dc4', '#e0a021', '#7a52b3', '#2e9a6b', '#d3629a'];
-
-/** The colour of a player's coat, for CSS and three.js. */
-export function playerColor(id: string): string {
-  return COLORS[parseInt(id.slice(0, 4), 16) % COLORS.length]!;
-}
 
 interface Sample extends OtherPlayer {
   time: number;
 }
 
-interface Figure {
-  body: THREE.Object3D;
-  head: THREE.Object3D;
+interface Other extends Figure {
   samples: Sample[];
+  /** Metres walked, for the legs. */
+  walked: number;
+  /** From 0 when standing still to 1 when running. */
+  pace: number;
 }
 
 /** Draws the other players and moves them smoothly between server updates. */
 export class OtherPlayers {
   readonly group = new THREE.Group();
-  private readonly figures = new Map<string, Figure>();
+  private readonly figures = new Map<string, Other>();
   /** Server clock minus browser clock, averaged over recent updates. */
   private clockOffset?: number;
+  private updatedAt = 0;
 
   receive({ time, others }: ServerEvents['snapshot'], now: number): void {
     const offset = time - now;
@@ -47,7 +46,7 @@ export class OtherPlayers {
     for (const other of others) {
       let figure = this.figures.get(other.id);
       if (!figure) {
-        figure = { ...createFigure(other.id), samples: [] };
+        figure = { ...createFigure(other.number), samples: [], walked: 0, pace: 0 };
         this.figures.set(other.id, figure);
         this.group.add(figure.body);
       }
@@ -65,10 +64,15 @@ export class OtherPlayers {
     return now + (this.clockOffset ?? 0);
   }
 
-  update(now: number): void {
+  /** `eye` is where the camera is. */
+  update(now: number, eye: Vec3): void {
     const time = this.serverTime(now) - DELAY_MS;
+    const seconds = Math.max(now - this.updatedAt, 1) / 1000;
+    this.updatedAt = now;
 
-    for (const { body, head, samples } of this.figures.values()) {
+    for (const figure of this.figures.values()) {
+      const { body, samples } = figure;
+      const { x, z } = body.position;
       while (samples.length > 2 && samples[1]!.time <= time) samples.shift();
       const from = samples[0]!;
       const to = samples[1] ?? from;
@@ -81,36 +85,20 @@ export class OtherPlayers {
         share,
       );
       body.rotation.y = from.yaw + wrapAngle(to.yaw - from.yaw) * share;
-      head.rotation.x = THREE.MathUtils.lerp(from.pitch, to.pitch, share);
+
+      // Players can walk through each other, and the inside of a hat would block the view.
+      body.visible =
+        Math.hypot(body.position.x - eye.x, body.position.z - eye.z) > PLAYER.width / 2 + 0.05 ||
+        Math.abs(body.position.y + PLAYER.height / 2 - eye.y) > PLAYER.height / 2 + 0.05;
+
+      const moved = Math.hypot(body.position.x - x, body.position.z - z);
+      figure.walked += moved;
+      const pace = Math.min(moved / seconds / PLAYER.runSpeed, 1);
+      figure.pace = THREE.MathUtils.damp(figure.pace, pace, 12, seconds);
+      figure.pose(
+        THREE.MathUtils.lerp(from.pitch, to.pitch, share),
+        Math.sin((figure.walked / STRIDE) * Math.PI) * figure.pace,
+      );
     }
   }
-}
-
-/** A simple stand-in: a coloured body and a head that shows where they look. */
-function createFigure(id: string): Omit<Figure, 'samples'> {
-  const coat = new THREE.MeshStandardMaterial({ color: playerColor(id), roughness: 0.9 });
-  const skin = new THREE.MeshStandardMaterial({ color: 0xf0c8a4, roughness: 0.9 });
-  const dark = new THREE.MeshStandardMaterial({ color: 0x22303a, roughness: 0.5 });
-
-  const radius = PLAYER.width / 2 - 0.05;
-  const torsoHeight = 1.42;
-  const torso = new THREE.Mesh(
-    new THREE.CapsuleGeometry(radius, torsoHeight - 2 * radius, 6, 16),
-    coat,
-  );
-  torso.position.y = torsoHeight / 2;
-
-  const head = new THREE.Group();
-  head.position.y = PLAYER.eyeHeight - 0.05;
-  const face = new THREE.Mesh(new THREE.SphereGeometry(0.21, 20, 14), skin);
-  const goggles = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.11, 0.1), dark);
-  goggles.position.set(0, 0.04, -0.17);
-  head.add(face, goggles);
-
-  const body = new THREE.Group();
-  body.add(torso, head);
-  body.traverse((part) => {
-    part.castShadow = true;
-  });
-  return { body, head };
 }

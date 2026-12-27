@@ -4,6 +4,7 @@ export * from './maps/index.js';
 export * from './match.js';
 export * from './messages.js';
 export * from './movement.js';
+export * from './name.js';
 export * from './player.js';
 export * from './room.js';
 export * from './snowball.js';

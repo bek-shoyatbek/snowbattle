@@ -70,6 +70,10 @@ export function startControls(
     press,
     release: (key) => held.delete(key),
     look: (x, y) => look(x * RADIANS_PER_TOUCH_PIXEL, y * RADIANS_PER_TOUCH_PIXEL),
+    stop: () => {
+      setTouching(false);
+      if (document.fullscreenElement) void document.exitFullscreen();
+    },
   });
   const setTouching = (value: boolean) => {
     touching = value;

@@ -31,8 +31,8 @@ describe('GameGateway', () => {
   let server: string;
   /** A room without a password. */
   let url: string;
-  const roomUrl = (code: string, mapId = 'forest', locked = false) =>
-    `${server}?${roomQuery({ code, mapId, locked })}`;
+  const roomUrl = (code: string, mapId = 'forest', locked = false, isPublic = false) =>
+    `${server}?${roomQuery({ code, mapId, locked, isPublic })}`;
 
   beforeEach(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -56,10 +56,47 @@ describe('GameGateway', () => {
     });
   });
 
-  it('turns away connections without a room', async () => {
-    const player = new TestPlayer(server);
-    await expect.poll(() => player.socket.readyState).toBe(WebSocket.CLOSED);
-    expect(player.received).toHaveLength(0);
+  it('shows the main page which public rooms are open, and never the others', async () => {
+    const list = (...rooms: unknown[]) => ({ event: 'rooms', data: { rooms } });
+    const visitor = new TestPlayer(server);
+    await visitor.waitFor(list());
+
+    const hidden = new TestPlayer(url);
+    await hidden.waitFor({ event: 'online', data: { count: 1 } });
+    // Adding `public` to the link does not list a room that is already private.
+    const sneaky = new TestPlayer(roomUrl('00000000', 'forest', false, true));
+    await sneaky.waitFor({ event: 'online', data: { count: 2 } });
+
+    const host = new TestPlayer(roomUrl('abcdefgh', 'house', false, true));
+    await visitor.waitFor(list({ code: 'abcdefgh', mapId: 'house', players: 1 }));
+    const guest = new TestPlayer(roomUrl('abcdefgh', 'house', false, true));
+    await visitor.waitFor(list({ code: 'abcdefgh', mapId: 'house', players: 2 }));
+
+    visitor.received.length = 0;
+    host.socket.close();
+    guest.socket.close();
+    await visitor.waitFor(list());
+    expect(JSON.stringify(visitor.received)).not.toContain('00000000');
+  });
+
+  it('shows everyone the names that players send, cleaned up', async () => {
+    const player = new TestPlayer(url);
+    await player.waitFor({ event: 'online', data: { count: 1 } });
+    const friend = new TestPlayer(url);
+    await player.waitFor({ event: 'online', data: { count: 2 } });
+
+    player.send({ event: 'name', data: { name: ' Snow\n Fox ' } });
+    friend.send({ event: 'name', data: { name: ' \u200B ' } });
+    friend.send({ event: 'name', data: { name: 7 } });
+    await friend.waitFor({
+      event: 'match',
+      data: expect.objectContaining({
+        scores: [
+          expect.objectContaining({ name: 'Snow Fox' }),
+          expect.objectContaining({ name: 'Player 2' }),
+        ],
+      }),
+    });
   });
 
   it('tells everyone how many players are online', async () => {

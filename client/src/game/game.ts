@@ -5,12 +5,13 @@ import {
   findMap,
   type GameMap,
   type InputStep,
+  type PublicRoom,
   type ServerEvents,
   type ServerMessage,
 } from '@snowbattle/shared';
 import * as THREE from 'three';
 import { connect } from '../net/connection';
-import { forgetPassword, room, savedPassword } from '../net/room';
+import { forgetPassword, playerName, room, savedPassword } from '../net/room';
 import { AimLine } from './aim-line';
 import { BattleSounds } from './battle-sounds';
 import { startControls } from './controls';
@@ -51,6 +52,8 @@ export interface GameStatus {
   backIn: number;
   playerId: string;
   match: ServerEvents['match'];
+  /** For the main page, once the server has sent them. */
+  rooms?: PublicRoom[];
 }
 
 export const INITIAL_STATUS: GameStatus = {
@@ -144,6 +147,7 @@ export function startGame(
           sounds: new BattleSounds(map, speaker.play),
           out: false,
         };
+        connection.send({ event: 'name', data: { name: playerName } });
         onStatus({ connected: true, full: false, playerId: message.data.playerId });
         controls.yaw = message.data.yaw;
         controls.pitch = 0;
@@ -157,12 +161,15 @@ export function startGame(
           forgetPassword();
           onStatus({ locked: 'wrong' });
         } else if (password) {
-          connection?.send({ event: 'join', data: { password } });
+          connection.send({ event: 'join', data: { password } });
         } else {
           onStatus({ locked: 'asked' });
         }
         break;
       }
+      case 'rooms':
+        onStatus({ rooms: message.data.rooms });
+        break;
       case 'full':
         onStatus({ full: true });
         break;
@@ -193,13 +200,13 @@ export function startGame(
     }
   };
 
-  const ping = () => connection?.send({ event: 'ping', data: { sentAt: performance.now() } });
-  const connection = room && connect(room, {
+  const ping = () => connection.send({ event: 'ping', data: { sentAt: performance.now() } });
+  const connection = connect(room, {
     onOpen: ping,
     onMessage: receive,
     onClose() {
       endSession();
-      onStatus({ connected: false, online: 0, latency: null });
+      onStatus({ connected: false, online: 0, latency: null, rooms: undefined });
     },
   });
   const pingTimer = window.setInterval(ping, PING_EVERY_MS);
@@ -226,13 +233,13 @@ export function startGame(
       unsent.push(...steps);
       // Two steps per message keeps the traffic down and adds little delay.
       if (unsent.length >= 2) {
-        connection?.send({ event: 'input', data: { steps: unsent } });
+        connection.send({ event: 'input', data: { steps: unsent } });
         unsent = [];
       }
       const { x, y, z } = session.player.viewPosition;
       camera.position.set(x, y + PLAYER.eyeHeight, z);
       session.sounds.moveSelf(session.player.position);
-      session.others.update(now);
+      session.others.update(now, camera.position);
       session.snowballs.update(session.others.serverTime(now), seconds);
       session.aimLine.group.visible = !session.out;
       session.aimLine.update({ x, y, z }, controls.yaw, controls.pitch, session.others.bodies());
@@ -246,7 +253,7 @@ export function startGame(
   return () => {
     renderer.setAnimationLoop(null);
     window.clearInterval(pingTimer);
-    connection?.close();
+    connection.close();
     controls.stop();
     speaker.stop();
     resizeObserver.disconnect();

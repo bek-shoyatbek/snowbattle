@@ -33,6 +33,53 @@ body {
   display: block;
 }
 
+.icon {
+  display: block;
+  width: 1.4em;
+  height: 1.4em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  /* Touches must land on the button around it. */
+  pointer-events: none;
+}
+
+.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+kbd {
+  box-sizing: border-box;
+  min-width: 26px;
+  padding: 3px 6px;
+  border: 1px solid #14344a;
+  border-bottom-width: 3px;
+  border-radius: 6px;
+  background: #fff;
+  font: 600 13px system-ui, sans-serif;
+  text-align: center;
+}
+
+.spinner {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  border: 3px solid rgb(20 52 74 / 25%);
+  border-top-color: #14344a;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    rotate: 1turn;
+  }
+}
+
 .hud,
 .fight,
 .scoreboard,
@@ -48,6 +95,9 @@ body {
 .hud {
   top: max(16px, env(safe-area-inset-top));
   left: max(20px, env(safe-area-inset-left));
+  display: flex;
+  align-items: center;
+  gap: 14px;
   font-variant-numeric: tabular-nums;
 }
 
@@ -96,6 +146,13 @@ body {
   border-radius: 50%;
 }
 
+.scores .name {
+  max-width: 11em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .scores .points {
   min-width: 3ch;
   margin-left: auto;
@@ -116,9 +173,40 @@ body {
   }
 }
 
-.fight p,
-.hud p {
-  margin: 0;
+.fight p {
+  margin: 4px 0 0;
+}
+
+.meter {
+  display: flex;
+  gap: 2px;
+}
+
+/* White edges keep the icons visible in front of trees and walls. */
+.fight .icon {
+  filter: drop-shadow(0 0 2px #fff);
+}
+
+.meter .left .icon {
+  fill: #fff;
+}
+
+.meter > span:not(.left) {
+  opacity: 0.3;
+}
+
+.meter:nth-child(2) .left .icon {
+  fill: #d9483b;
+}
+
+.meter.busy {
+  animation: busy 0.5s ease-in-out infinite alternate;
+}
+
+@keyframes busy {
+  to {
+    opacity: 0.35;
+  }
 }
 
 .overlay {
@@ -135,6 +223,7 @@ body {
 .overlay h1 {
   margin: 0;
   font-size: min(56px, 14vw);
+  overflow-wrap: anywhere;
 }
 
 .overlay p {
@@ -142,12 +231,49 @@ body {
 }
 
 .overlay .keys {
-  font-size: 15px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px 24px;
+  margin-top: 16px;
+  font-size: 16px;
+}
+
+.overlay .keys .with-icon {
+  gap: 4px;
+}
+
+/* Lets clicks through to the game, like the overlay around it. */
+.play {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 10px 36px 10px 28px;
+  border: 0;
+  border-radius: 999px;
+  background: #d9483b;
+  color: #fff;
+  font: 700 24px system-ui, sans-serif;
 }
 
 /* Clicks must not start the game before the player is in a room. */
 .overlay.blocking {
   pointer-events: auto;
+  /* Small screens scroll. Without "safe" the top would be out of reach. */
+  overflow-y: auto;
+  align-content: safe center;
+}
+
+/* Phones held sideways, with the browser's own bars taking up space. */
+@media (max-height: 340px) {
+  .overlay h1 {
+    font-size: 32px;
+  }
+
+  .overlay:not(.blocking) .keys {
+    display: none;
+  }
 }
 
 /* The rest of the overlay lets clicks through, because they start the game. */
@@ -164,8 +290,75 @@ body {
   margin: 8px 0;
 }
 
+/* On top of each other on phones held upright. */
+.room-menu .maps {
+  flex-wrap: wrap;
+}
+
+.room-menu h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.rooms {
+  width: 420px;
+  max-width: 100%;
+  margin: 8px 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+
+.rooms li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 44px;
+  margin-top: 4px;
+  padding-left: 12px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 70%);
+}
+
+.players {
+  font-variant-numeric: tabular-nums;
+}
+
+.rooms .players {
+  margin-left: auto;
+}
+
+.rooms .full {
+  padding: 0 16px;
+}
+
+.room-menu .facts {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  font-weight: 600;
+}
+
+/* The label around it is what people see and press. */
+.room-menu input[type='radio'] {
+  position: absolute;
+  opacity: 0;
+}
+
+.room-menu label:not(:has(:checked)) {
+  background: #fff;
+  color: inherit;
+}
+
+.room-menu label:has(:focus-visible) {
+  outline: 3px solid #2f7dc4;
+  outline-offset: 2px;
+}
+
 .room-menu button,
-.room-menu input {
+.room-menu .button,
+.room-menu input:not([type='radio']) {
   box-sizing: border-box;
   min-height: 44px;
   padding: 0 16px;
@@ -178,7 +371,8 @@ body {
   pointer-events: auto;
 }
 
-.room-menu button {
+.room-menu button,
+.room-menu .button {
   background: #14344a;
   color: #fff;
   font-weight: 600;
@@ -186,17 +380,29 @@ body {
   cursor: pointer;
 }
 
-.room-menu input {
+.room-menu input:not([type='radio']) {
   width: 420px;
   max-width: 100%;
   min-width: 0;
 }
 
-.room-menu a {
-  display: inline-block;
-  padding: 8px;
+.room-menu button,
+.room-menu .button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-decoration: none;
+}
+
+.room-menu .leave {
+  margin-top: 8px;
+}
+
+.room-menu .light,
+.room-menu .leave {
+  background: #fff;
   color: inherit;
-  pointer-events: auto;
 }
 
 .crosshair {
@@ -243,12 +449,24 @@ body {
   width: 68px;
   height: 68px;
   padding: 0;
+  display: grid;
+  place-content: center;
   color: #fff;
-  font: 600 14px system-ui, sans-serif;
+  font-size: 20px;
 }
 
 .touch button:active {
   background: rgb(20 52 74 / 70%);
+}
+
+/* Between the numbers on the left and the scores on the right. */
+.touch .touch-menu {
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  width: 64px;
+  height: 44px;
+  translate: -50% 0;
+  border-radius: 22px;
 }
 
 .touch .touch-throw {
@@ -256,7 +474,7 @@ body {
   bottom: calc(24px + env(safe-area-inset-bottom));
   width: 92px;
   height: 92px;
-  font-size: 17px;
+  font-size: 30px;
 }
 
 .touch .touch-jump {
@@ -298,6 +516,8 @@ body {
   @media (orientation: portrait) {
     .overlay .turn {
       display: block;
+      margin-top: 12px;
+      font-size: 24px;
     }
   }
 

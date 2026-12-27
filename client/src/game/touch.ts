@@ -1,3 +1,5 @@
+import { iconSvg, type IconName } from '../Icon';
+
 /** Thumb travel in CSS pixels: below the first nothing happens, at the second the stick is at its edge. */
 const STICK_DEAD_ZONE = 10;
 const STICK_RADIUS = 50;
@@ -5,10 +7,10 @@ const STICK_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
 
 /** Each button stands in for a key or mouse button of the desktop controls. */
 const BUTTONS = [
-  { name: 'Reload', key: 'KeyR' },
-  { name: 'Jump', key: 'Space' },
-  { name: 'Throw', key: 'MouseLeft' },
-];
+  { icon: 'reload', label: 'Make new snowballs', key: 'KeyR' },
+  { icon: 'jump', label: 'Jump', key: 'Space' },
+  { icon: 'throw', label: 'Throw', key: 'MouseLeft' },
+] as const;
 
 export const isTouchDevice = () => window.matchMedia('(pointer: coarse)').matches;
 
@@ -17,6 +19,8 @@ interface Handlers {
   release(key: string): void;
   /** A drag, in CSS pixels. */
   look(x: number, y: number): void;
+  /** The Menu button. */
+  stop(): void;
 }
 
 interface Finger {
@@ -36,7 +40,7 @@ export interface TouchLayer {
  * it looks around, also while it holds a button, so a player can aim and throw
  * with one thumb.
  */
-export function addTouchLayer(parent: HTMLElement, { press, release, look }: Handlers): TouchLayer {
+export function addTouchLayer(parent: HTMLElement, { press, release, look, stop }: Handlers): TouchLayer {
   const layer = document.createElement('div');
   layer.className = 'touch';
   layer.hidden = true;
@@ -47,15 +51,14 @@ export function addTouchLayer(parent: HTMLElement, { press, release, look }: Han
   stick.append(knob);
   layer.append(
     stick,
-    ...BUTTONS.map(({ name, key }) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.className = `touch-${name.toLowerCase()}`;
-      button.textContent = name;
+    ...BUTTONS.map(({ icon, label, key }) => {
+      const button = iconButton(icon, label);
       button.dataset.key = key;
       return button;
     }),
   );
+  const menu = iconButton('menu', 'Menu');
+  layer.append(menu);
   parent.append(layer);
 
   const fingers = new Map<number, Finger>();
@@ -85,6 +88,7 @@ export function addTouchLayer(parent: HTMLElement, { press, release, look }: Han
   layer.addEventListener('touchstart', (event) => event.preventDefault(), { passive: false });
   layer.addEventListener('contextmenu', (event) => event.preventDefault());
   layer.addEventListener('pointerdown', (event) => {
+    if (event.target === menu) return;
     const { pointerId, clientX: x, clientY: y } = event;
     const key = (event.target as HTMLElement).dataset.key;
     const steering = [...fingers.values()].some(({ use }) => use === 'stick');
@@ -108,7 +112,11 @@ export function addTouchLayer(parent: HTMLElement, { press, release, look }: Han
     finger.x = x;
     finger.y = y;
   });
-  layer.addEventListener('pointerup', ({ pointerId }) => lift(pointerId));
+  layer.addEventListener('pointerup', ({ pointerId, target }) => {
+    lift(pointerId);
+    // Not when the finger lands, or lifting it would count as the tap that starts the game.
+    if (target === menu) stop();
+  });
   layer.addEventListener('pointercancel', ({ pointerId }) => lift(pointerId));
 
   return {
@@ -118,6 +126,15 @@ export function addTouchLayer(parent: HTMLElement, { press, release, look }: Han
     },
     remove: () => layer.remove(),
   };
+}
+
+function iconButton(icon: IconName, label: string): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.className = `touch-${icon}`;
+  button.innerHTML = iconSvg(icon);
+  button.setAttribute('aria-label', label);
+  return button;
 }
 
 /**

@@ -1,0 +1,41 @@
+/** Drawn on a 24 by 24 grid, with lines in the colour of the text around them. */
+const ICONS = {
+  play: '<path d="M7 4l13 8-13 8z" fill="currentColor"/>',
+  players:
+    '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.3c2.2.8 3.5 2.7 3.5 5.7"/>',
+  copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>',
+  check: '<path d="M5 12.5l5 5L19.5 7"/>',
+  share: '<path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',
+  join: '<path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 8l4 4-4 4M14 12H4"/>',
+  leave: '<path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M16 8l4 4-4 4M20 12H10"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c4 4 4 14 0 18M12 3c-4 4-4 14 0 18"/>',
+  key: '<circle cx="8" cy="16" r="4"/><path d="M11 13l9-9M16 8l3 3"/>',
+  edit: '<path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/>',
+  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+  move: '<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
+  jump: '<path d="M12 17V4M6 10l6-6 6 6M5 21h14"/>',
+  reload: '<path d="M20 12a8 8 0 1 1-2.5-5.8L20 8M20 3v5h-5"/>',
+  throw: '<circle cx="15" cy="9" r="5" fill="currentColor"/><path d="M3 21l6-6M3 14l3-3M10 21l3-3"/>',
+  mouse: '<rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v7M6 10h12"/>',
+  snowball: '<circle cx="12" cy="12" r="8"/>',
+  heart: '<path d="M12 20S4 15 4 9a4 4 0 0 1 8-1.5A4 4 0 0 1 20 9c0 6-8 11-8 11z"/>',
+  knockout:
+    '<path d="M12 3l2.7 5.9 6.3.7-4.7 4.3 1.3 6.3L12 17l-5.6 3.2 1.3-6.3L3 9.6l6.3-.7z" fill="currentColor"/>',
+  turn: '<rect x="3" y="3" width="10" height="16" rx="2"/><path d="M16 6c3.5 1 5 4 4 8M17 12l3 3 2.5-3.5"/>',
+  forest: '<path d="M12 3l5 7h-3l5 7H5l5-7H7zM12 17v4"/>',
+  house: '<path d="M3 12l9-8 9 8M6 10v10h12V10M10 20v-6h4v6"/>',
+};
+
+export type IconName = keyof typeof ICONS;
+
+export const isIcon = (name: string): name is IconName => name in ICONS;
+
+/** For the touch buttons, which are not made by React. */
+export const iconSvg = (name: IconName) =>
+  `<svg class="icon" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name]}</svg>`;
+
+/** Hidden from screen readers, so give what it stands for a label. */
+export function Icon({ name }: { name: IconName }) {
+  return <span className="icon-box" dangerouslySetInnerHTML={{ __html: iconSvg(name) }} />;
+}

@@ -1,7 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { resultText } from './Scoreboard';
 
-const score = (id: string, points: number) => ({ id, name: `Player ${id}`, points, knockouts: 0 });
+const score = (id: string, points: number) => ({
+  id,
+  number: Number(id),
+  name: `Player ${id}`,
+  points,
+  knockouts: 0,
+});
 
 describe('resultText', () => {
   it('names the winner, a draw, or nobody', () => {

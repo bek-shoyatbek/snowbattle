@@ -25,6 +25,15 @@ export interface Room {
   mapId: string;
   /** True when players need a password. */
   locked: boolean;
+  /** True when the main page lists it for everyone. Never together with `locked`. */
+  isPublic: boolean;
+}
+
+/** A room as the main page lists it. */
+export interface PublicRoom {
+  code: string;
+  mapId: string;
+  players: number;
 }
 
 /** Makes a room code from 8 random bytes. Knowing the code is what lets people in. */
@@ -33,8 +42,8 @@ export function roomCode(randomBytes: Uint8Array): string {
 }
 
 /** The part of a link after the `?`. The page and the WebSocket use the same. */
-export function roomQuery({ code, mapId, locked }: Room): string {
-  return `room=${code}&map=${mapId}${locked ? '&locked=1' : ''}`;
+export function roomQuery({ code, mapId, locked, isPublic }: Room): string {
+  return `room=${code}&map=${mapId}${locked ? '&locked=1' : ''}${isPublic ? '&public=1' : ''}`;
 }
 
 /** Reads `roomQuery` back. Without a valid room it is undefined. */
@@ -42,5 +51,6 @@ export function readRoom(query: { get(name: string): string | null }): Room | un
   const code = query.get('room');
   if (!code || !CODE.test(code)) return undefined;
   const mapId = findMap(query.get('map') ?? '')?.id ?? ROOM.mapIds[0];
-  return { code, mapId, locked: query.get('locked') !== null };
+  const locked = query.get('locked') !== null;
+  return { code, mapId, locked, isPublic: !locked && query.get('public') !== null };
 }

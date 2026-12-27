@@ -1,4 +1,4 @@
-import { MAX_STEPS_PER_MESSAGE, ROOM, type ClientEvents, type InputStep } from '@snowbattle/shared';
+import { MAX_STEPS_PER_MESSAGE, ROOM, cleanName, type ClientEvents, type InputStep } from '@snowbattle/shared';
 
 /*
  * Clients can send anything, so each message body is checked here before the
@@ -15,6 +15,13 @@ export function parseJoin(body: unknown): ClientEvents['join'] | undefined {
   const { password } = body;
   if (password.length === 0 || password.length > ROOM.maxPasswordLength) return undefined;
   return { password };
+}
+
+export function parseName(body: unknown): ClientEvents['name'] | undefined {
+  // The client cleans names too, so a much longer one is not from there.
+  if (!isRecord(body) || typeof body.name !== 'string' || body.name.length > 100) return undefined;
+  const name = cleanName(body.name);
+  return name ? { name } : undefined;
 }
 
 export function parseInput(body: unknown): ClientEvents['input'] | undefined {
