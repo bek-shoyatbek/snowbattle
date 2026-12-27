@@ -115,9 +115,10 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - Build stairs from boxes that each rise 0.4 m or less.
 - A map is drawn as plain boxes until it gets its own look in `client/src/game/maps/index.ts`.
 - `forest` is a 52 x 52 m fenced forest with a play tower in the middle. `house` is a three-floor house with terraces in a 44 x 38 m yard. `practice` is for trying out movement.
-- Both ends of a map are the same layout turned around, so neither side has an advantage. In the house only the furniture differs.
-- `forest.ts` and `house.ts` group their boxes by what they are (`forestParts`, `houseParts`), and the client gives each group a material. Move a box there and both collision and looks follow.
-- Players can jump out of every house window and off the terraces and the forest tower. A jump reaches about 1.08 m, so whatever they jump over is at most 1 m high, with at least 2.9 m from the floor to what is above it. Falling does no damage.
+- `castle` is a snow castle in a 46 x 46 m clearing. It has a gate and stairs on each side, a walkway on the walls and a tower on each corner. `village` has four chalets with roofs to walk on, joined by bridges, in 48 x 44 m.
+- Both ends of a map are the same layout turned around, so neither side has an advantage. In the house only the furniture differs. The castle is the same from all four sides (`fourSides`).
+- Each map groups its boxes by what they are (`forestParts`, `houseParts`, `castleParts`, `villageParts`), and the client gives each group a material. Move a box there and both collision and looks follow.
+- Players can jump out of every house window and off the terraces, the forest tower, the castle walls and towers, and the village roofs and bridges. A jump reaches about 1.08 m, so whatever they jump over is at most 1 m high, with at least 2.9 m from the floor to what is above it. Falling does no damage.
 - Sitting hides a player behind the 1.35 m snow walls and the 1.2 m crates. Over a 1 m window sill they just see out, with the top of the head showing, and have to stand up to throw straight.
 - `shared/src/maps/maps.spec.ts` checks that players can walk to every spawn and floor, jump out everywhere they should, walking or running, and cannot leave the map, get onto the roof or get stuck whatever keys they press. Run it after moving anything.
 
@@ -157,6 +158,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 
 ## Suggested defaults (not confirmed, change freely)
 
+- After the forest and the house come a snow castle and a ski village.
 - When the manager leaves, the one who is there longest takes over, and the creator gets the role back on return. Timers are 10, 30 and 60 seconds. One player can start alone, others can join a running match, and every match ends in the lobby. Public rooms work the same.
 - Three hits knock a player out for 3 seconds. Making 5 new snowballs takes 2 seconds, and starts with R or when they run out.
 - A room has up to 8 players, and whoever makes it picks the map. Rooms are private unless their maker chooses public.

@@ -1,4 +1,4 @@
-import { PLAYER, forestParts, type Box, type GameMap, type Vec3 } from '@snowbattle/shared';
+import { PLAYER, forestParts, villageFloors, villageParts, type Box, type GameMap, type Vec3 } from '@snowbattle/shared';
 
 /** Metres between two footsteps. */
 export const STRIDE = 1.9;
@@ -55,6 +55,9 @@ const WOODEN: Record<string, (ground: Box, feet: Vec3) => boolean> = {
   // Indoors. The terraces on the second floor, beyond x = ±5, are snowy.
   house: ({ max }, { x, z }) =>
     Math.abs(x) < 11 && Math.abs(z) < 8 && !(max.y === 6.5 && Math.abs(x) > 5.1),
+  village: (ground, { x, y, z }) =>
+    villageParts.wood.includes(ground) ||
+    (y < 0.1 && villageFloors.some(({ min, max }) => x > min.x && x < max.x && z > min.z && z < max.z)),
 };
 
 function surfaceUnder(map: GameMap, feet: Vec3): Surface | undefined {

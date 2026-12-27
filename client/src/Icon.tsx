@@ -41,6 +41,8 @@ const ICONS = {
   crown: '<path d="M4 18L3 7l5 4 4-6 4 6 5-4-1 11z"/>',
   forest: '<path d="M12 3l5 7h-3l5 7H5l5-7H7zM12 17v4"/>',
   house: '<path d="M3 12l9-8 9 8M6 10v10h12V10M10 20v-6h4v6"/>',
+  castle: '<path d="M4 20V5h3.5v3H10V5h4v3h2.5V5H20v15zM10 20v-4a2 2 0 0 1 4 0v4"/>',
+  village: '<path d="M2 13l6-6 6 6M4 11.5V20h8v-8.5M18 6l4 7h-8zM18 13v7"/>',
 };
 
 export type IconName = keyof typeof ICONS;

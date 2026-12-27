@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import type { Box, GameMap } from '../map.js';
 import { bodyAt, stepMovement, type MoveInput, type MoveState } from '../movement.js';
 import { PLAYER } from '../player.js';
+import { castle } from './castle.js';
 import { forest } from './forest.js';
 import { house, houseParts } from './house.js';
 import { MAPS } from './index.js';
+import { village } from './village.js';
 
 const CELL = 0.25;
 const HALF = PLAYER.width / 2;
@@ -97,6 +99,8 @@ describe.each(MAPS.map((map) => [map.id, map] as const))('map %s', (_, map) => {
 it.each([
   ['forest', [0, 2]],
   ['house', [0, 3.25, 6.5]],
+  ['castle', [0, 3, 4.5]],
+  ['village', [0, 4.45]],
 ] as const)('%s has walkable floors at %j', (id, floors) => {
   const reached = [...explore(MAPS.find((map) => map.id === id)!).values()];
   for (const height of floors) {
@@ -104,6 +108,21 @@ it.each([
     // At least 10 square metres on each side of the map.
     expect(spots.filter(({ x }) => x < 0).length * CELL ** 2).toBeGreaterThan(10);
     expect(spots.filter(({ x }) => x > 0).length * CELL ** 2).toBeGreaterThan(10);
+  }
+});
+
+it.each([
+  { name: 'castle, from the courtyard', map: castle, x: 10.2, y: 0, z: 1.8, yaw: Math.PI, top: 3 },
+  { name: 'castle, onto a tower', map: castle, x: 11.8, y: 3, z: 7.8, yaw: Math.PI, top: 4.5 },
+  { name: 'village, up to the ridge', map: village, x: -11, y: 0, z: 17, yaw: 0, top: 4.45 },
+])('has stairs to run up: $name', ({ map, x, y, z, yaw, top }) => {
+  for (const sprint of [false, true]) {
+    let state = standing(x, y, z);
+    for (let i = 0; i < 100 && state.position.y < top; i++) {
+      state = stepMovement(map, state, { ...WALK, sprint, yaw });
+      expect(state.grounded).toBe(true);
+    }
+    expect(state.position.y).toBeCloseTo(top);
   }
 });
 
@@ -169,6 +188,10 @@ it.each([
   { name: 'terrace, short side', map: house, x: -8, y: 6.5, z: 5, yaw: Math.PI },
   { name: 'forest tower, side', map: forest, x: 1, y: 2, z: 0, yaw: -Math.PI / 2 },
   { name: 'forest tower, front', map: forest, x: 1, y: 2, z: 0.5, yaw: Math.PI },
+  { name: 'castle wall', map: castle, x: 11.8, y: 3, z: 1.5, yaw: -Math.PI / 2 },
+  { name: 'castle tower', map: castle, x: 12.5, y: 4.5, z: 12.3, yaw: -Math.PI / 2 },
+  { name: 'village ridge', map: village, x: -7, y: 4.45, z: 8, yaw: Math.PI },
+  { name: 'village bridge', map: village, x: 0, y: 4.45, z: 8, yaw: Math.PI },
 ])('lets a player jump off, but not out of the map: $name', ({ map, x, y, z, yaw }) => {
   const { max } = map.solids[0]!;
   // Turned around, the same jump leaves from the other side.
@@ -187,7 +210,7 @@ function dice(seed: number): () => number {
   return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
 }
 
-it.each([['forest', forest], ['house', house]] as const)(
+it.each([['forest', forest], ['house', house], ['castle', castle], ['village', village]] as const)(
   'never lets someone in %s get stuck, out of the map or onto the roof, whatever they press',
   (_, map) => {
     const roll = dice(7);
@@ -215,3 +238,8 @@ it.each([['forest', forest], ['house', house]] as const)(
     }
   },
 );
+
+it('lets a player jump up the firewood onto a village roof', () => {
+  const path = leap(village, 8, 0, 16, 0, false);
+  expect(path.some(({ grounded, position }) => grounded && position.y >= 3.25)).toBe(true);
+});

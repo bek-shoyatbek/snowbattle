@@ -5,7 +5,7 @@ export const ROOM = {
   /** One for every spawn. */
   maxPlayers: 8,
   /** Maps to choose from when making a room. A link can also name any other map. */
-  mapIds: ['forest', 'house'],
+  mapIds: ['forest', 'house', 'castle', 'village'],
   maxPasswordLength: 32,
   /** In `gun` mode, hits upgrade a player's snowballs through `SNOWBALL_KINDS`. */
   modes: ['simple', 'gun'],

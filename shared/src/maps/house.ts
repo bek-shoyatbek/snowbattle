@@ -9,6 +9,7 @@ import {
   span,
   stairLength,
   stairs,
+  table,
   wall,
 } from './build.js';
 
@@ -49,13 +50,6 @@ function rails(x: number, y: number, z: number, dir: 1 | -1): Box[] {
     span(side, y, Math.min(z, end), side + 0.1, y + 0.95, Math.max(z, end)),
     box(x, y, z - dir * 0.05, STAIR_WIDTH, 0.95, 0.1),
   ];
-}
-
-function table(x: number, y: number, z: number, width: number, depth: number): Box[] {
-  const legs = [-1, 1].flatMap((i) =>
-    [-1, 1].map((j) => box(x + i * (width / 2 - 0.1), y, z + j * (depth / 2 - 0.1), 0.12, 0.8, 0.12)),
-  );
-  return [box(x, y + 0.8, z, width, 0.1, depth), ...legs];
 }
 
 /** The solid boxes by what they are, so the client can give each its own look. */

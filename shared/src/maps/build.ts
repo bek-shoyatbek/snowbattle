@@ -1,7 +1,8 @@
 import { box, type Box, type Spawn } from '../map.js';
 
 const RISE = 0.25;
-const RUN = 0.35;
+/** Not 0.35: that is exactly three steps of running, which then stops at the edge of a stair now and again. */
+const RUN = 0.36;
 
 /** Length on the floor of a staircase that climbs `height`. */
 export const stairLength = (height: number): number => (height / RISE) * RUN;
@@ -89,6 +90,13 @@ export function wall(
   return pieces;
 }
 
+export function table(x: number, y: number, z: number, width: number, depth: number): Box[] {
+  const legs = [-1, 1].flatMap((i) =>
+    [-1, 1].map((j) => box(x + i * (width / 2 - 0.1), y, z + j * (depth / 2 - 0.1), 0.12, 0.8, 0.12)),
+  );
+  return [box(x, y + 0.8, z, width, 0.1, depth), ...legs];
+}
+
 /** Invisible walls around a `width` by `depth` play area centred on the origin. */
 export function border(width: number, depth: number, height: number): Box[] {
   return [
@@ -107,10 +115,25 @@ export function bothSides(boxes: readonly Box[]): Box[] {
   ];
 }
 
+/** A quarter turn to the left around the origin, so that +z becomes +x. */
+const quarterTurn = (boxes: readonly Box[]): Box[] =>
+  boxes.map(({ min, max }) => span(min.z, min.y, -max.x, max.z, max.y, -min.x));
+
+/** The boxes on all four sides of the origin, so every side is equal. */
+export const fourSides = (boxes: readonly Box[]): Box[] => bothSides([...boxes, ...quarterTurn(boxes)]);
+
 /** Spawns at the +z end facing the middle, plus the same spots at the other end. */
 export function spawnsAtBothEnds(spots: readonly (readonly [x: number, z: number])[]): Spawn[] {
   return spots.flatMap(([x, z]) => [
     { position: { x, y: 0, z }, yaw: 0 },
     { position: { x: -x, y: 0, z: -z }, yaw: Math.PI },
+  ]);
+}
+
+/** The same as `spawnsAtBothEnds`, at all four sides. */
+export function spawnsAtFourSides(spots: readonly (readonly [x: number, z: number])[]): Spawn[] {
+  return spawnsAtBothEnds(spots).flatMap(({ position: { x, y, z }, yaw }) => [
+    { position: { x, y, z }, yaw },
+    { position: { x: z, y, z: -x }, yaw: yaw + Math.PI / 2 },
   ]);
 }
