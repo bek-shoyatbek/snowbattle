@@ -34,10 +34,11 @@ const terraceSnow = [
   span(5.1, 6.5, -7.85, 10.85, 6.53, 7.85),
 ];
 
+/** Wraps the top edge, level with where players stand on it. */
 function parapetSnow() {
   return houseParts.parapets.map(({ min, max }) => ({
-    min: { x: min.x - 0.05, y: max.y, z: min.z - 0.05 },
-    max: { x: max.x + 0.05, y: max.y + 0.1, z: max.z + 0.05 },
+    min: { x: min.x - 0.05, y: max.y - 0.1, z: min.z - 0.05 },
+    max: { x: max.x + 0.05, y: max.y + 0.02, z: max.z + 0.05 },
   }));
 }
 

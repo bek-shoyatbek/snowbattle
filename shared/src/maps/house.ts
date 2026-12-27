@@ -27,6 +27,9 @@ const FIRST = STOREY;
 const SECOND = STOREY * 2;
 const ROOF = STOREY * 3;
 
+/** Low enough to jump off the terraces. */
+const PARAPET = 1;
+
 const STAIR_WIDTH = 1.6;
 const RUN = stairLength(STOREY);
 const inX = X - OUTER / 2;
@@ -77,9 +80,9 @@ export const houseParts = {
     ...wall('z', -TOP_X, -inZ, inZ, SECOND, STOREY, INNER, [door(3), opening(6)]),
   ]),
   parapets: bothSides([
-    ...wall('z', -X, -inZ, inZ, SECOND, 1.15, OUTER),
-    ...wall('x', Z, -X - OUTER / 2, -TOP_X - INNER / 2, SECOND, 1.15, OUTER),
-    ...wall('x', Z, TOP_X + INNER / 2, X + OUTER / 2, SECOND, 1.15, OUTER),
+    ...wall('z', -X, -inZ, inZ, SECOND, PARAPET, OUTER),
+    ...wall('x', Z, -X - OUTER / 2, -TOP_X - INNER / 2, SECOND, PARAPET, OUTER),
+    ...wall('x', Z, TOP_X + INNER / 2, X + OUTER / 2, SECOND, PARAPET, OUTER),
   ]),
   innerWalls: [
     ...bothSides([
@@ -121,9 +124,9 @@ export const houseParts = {
     box(7.4, 0, -6.2, 1.2, 1.2, 1.2),
     box(8.7, 0, -6.4, 1.2, 1.2, 1.2),
     box(8, 1.2, -6.3, 1.1, 1.1, 1.1),
-    // Side rooms
-    box(-7.4, 0, -7.6, 2.6, 2.2, 0.5),
-    box(7.4, 0, 7.6, 2.6, 2.2, 0.5),
+    // Side rooms, next to the windows
+    box(-6.1, 0, -7.6, 1.9, 2.2, 0.5),
+    box(6.1, 0, 7.6, 1.9, 2.2, 0.5),
     // Bedrooms and landings
     box(-5.4, FIRST, 6.5, 0.5, 2.2, 1.6),
     box(5.4, FIRST, -6.5, 0.5, 2.2, 1.6),

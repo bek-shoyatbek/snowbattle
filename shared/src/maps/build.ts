@@ -56,8 +56,8 @@ export interface Opening {
 }
 
 export const door = (at: number, width = 1.3): Opening => ({ at, width, bottom: 0, top: 2.4 });
-/** Low enough to throw through, too small to climb through. */
-export const opening = (at: number, width = 1.7): Opening => ({ at, width, bottom: 1, top: 2.3 });
+/** A window. Players can jump onto the sill, and the top leaves room for their head. */
+export const opening = (at: number, width = 1.7): Opening => ({ at, width, bottom: 1, top: 2.9 });
 
 /** A wall that runs along `axis` from `from` to `to`, at `at` on the other axis. */
 export function wall(

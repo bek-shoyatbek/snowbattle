@@ -96,7 +96,8 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - `forest` is a 52 x 52 m fenced forest with a play tower in the middle. `house` is a three-floor house with terraces in a 44 x 38 m yard. `practice` is for trying out movement.
 - Both ends of a map are the same layout turned around, so neither side has an advantage. In the house only the furniture differs.
 - `forest.ts` and `house.ts` group their boxes by what they are (`forestParts`, `houseParts`), and the client gives each group a material. Move a box there and both collision and looks follow.
-- `shared/src/maps/maps.spec.ts` checks that players can walk to every spawn and floor, and cannot leave the map. Run it after moving anything.
+- Players can jump out of every house window and off the terraces and the forest tower. A jump reaches about 1.08 m, so whatever they jump over is at most 1 m high, with at least 2.9 m from the floor to what is above it. Falling does no damage.
+- `shared/src/maps/maps.spec.ts` checks that players can walk to every spawn and floor, jump out everywhere they should, and cannot leave the map. Run it after moving anything.
 
 ## Online
 

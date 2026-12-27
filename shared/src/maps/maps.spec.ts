@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import type { Box, GameMap } from '../map.js';
 import { stepMovement, type MoveState } from '../movement.js';
 import { PLAYER } from '../player.js';
-import { house } from './house.js';
+import { forest } from './forest.js';
+import { house, houseParts } from './house.js';
 import { MAPS } from './index.js';
 
 const CELL = 0.25;
@@ -114,4 +115,61 @@ it.each([
     expect(state.grounded).toBe(true);
   }
   expect(state.position.y).toBeCloseTo(top);
+});
+
+/** Holds forwards and jump for four seconds and returns every state on the way. */
+function leap(map: GameMap, x: number, y: number, z: number, yaw: number): MoveState[] {
+  let state: MoveState = { position: { x, y, z }, velocity: { x: 0, y: 0, z: 0 }, grounded: true };
+  return Array.from({ length: 240 }, () => {
+    state = stepMovement(map, state, { forward: 1, right: 0, jump: true, yaw });
+    return state;
+  });
+}
+
+const SILL = 1;
+/** Every house window: the piece of wall below it, and the way out through it. */
+const windows = houseParts.outerWalls
+  .filter(({ min, max }) => max.y - min.y === SILL)
+  .map(({ min, max }) => {
+    const x = (min.x + max.x) / 2;
+    const z = (min.z + max.z) / 2;
+    const alongX = max.x - min.x > max.z - min.z;
+    const out = alongX ? { x: 0, z: Math.sign(z) } : { x: Math.sign(x), z: 0 };
+    return { name: `${x.toFixed(1)}, ${min.y}, ${z.toFixed(1)}`, x, y: min.y, z, out };
+  });
+
+it('finds all the house windows', () => {
+  expect(windows).toHaveLength(28);
+});
+
+it.each(windows)('lets a player jump out of the window at $name', ({ x, y, z, out }) => {
+  const inside = { x: x - out.x * 0.6, z: z - out.z * 0.6 };
+  // Furniture under a window is something to climb on, but must not fill it.
+  const tops = boxesUnder(house, inside.x, inside.z).map(({ max }) => max.y);
+  const feet = Math.max(...tops.filter((top) => top <= y + SILL));
+  const path = leap(house, inside.x, feet, inside.z, Math.atan2(-out.x, -out.z));
+
+  const landed = path.find(
+    ({ position, grounded }) =>
+      grounded && (position.x - x) * out.x + (position.z - z) * out.z > 0.5,
+  );
+  expect(landed?.position.y).toBeLessThan(y + SILL);
+});
+
+it.each([
+  { name: 'terrace, long side', map: house, x: -8, y: 6.5, z: 1, yaw: Math.PI / 2 },
+  { name: 'terrace, short side', map: house, x: -8, y: 6.5, z: 5, yaw: Math.PI },
+  { name: 'forest tower, side', map: forest, x: 1, y: 2, z: 0, yaw: -Math.PI / 2 },
+  { name: 'forest tower, front', map: forest, x: 1, y: 2, z: 0.5, yaw: Math.PI },
+])('lets a player jump off, but not out of the map: $name', ({ map, x, y, z, yaw }) => {
+  const { max } = map.solids[0]!;
+  // Turned around, the same jump leaves from the other side.
+  for (const [side, turn] of [[1, 0], [-1, Math.PI]] as const) {
+    const path = leap(map, side * x, y, side * z, yaw + turn);
+    expect(path.some(({ grounded, position }) => grounded && position.y === 0)).toBe(true);
+    for (const { position } of path) {
+      expect(Math.abs(position.x)).toBeLessThan(max.x - 1);
+      expect(Math.abs(position.z)).toBeLessThan(max.z - 1);
+    }
+  }
 });

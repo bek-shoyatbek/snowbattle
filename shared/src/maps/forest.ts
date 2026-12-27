@@ -4,6 +4,8 @@ import { border, bothSides, spawnsAtBothEnds, span, stairLength, stairs } from '
 const SIZE = 52;
 const DECK = 2;
 const DECK_HALF = 2.6;
+/** High enough to jump over the rails without hitting the roof. */
+const TOWER_ROOF = 5;
 
 /** Tree spots on one half. The other half is the same layout turned around. */
 const TREES = [
@@ -44,10 +46,10 @@ export const forestParts = {
   /** The play tower in the middle, with stairs at opposite corners. */
   tower: [
     box(0, DECK - 0.2, 0, DECK_HALF * 2, 0.2, DECK_HALF * 2),
-    box(0, 4.6, 0, DECK_HALF * 2 + 0.6, 0.2, DECK_HALF * 2 + 0.6),
+    box(0, TOWER_ROOF, 0, DECK_HALF * 2 + 0.6, 0.2, DECK_HALF * 2 + 0.6),
     ...bothSides([
-      box(-2.45, 0, 2.45, 0.3, 4.6, 0.3),
-      box(2.45, 0, 2.45, 0.3, 4.6, 0.3),
+      box(-2.45, 0, 2.45, 0.3, TOWER_ROOF, 0.3),
+      box(2.45, 0, 2.45, 0.3, TOWER_ROOF, 0.3),
       ...stairs(-1.5, 0, DECK_HALF + stairLength(DECK), -1, 1.6, DECK),
       // Rails, open where the stairs arrive.
       span(-0.6, DECK, 2.5, 2.3, DECK + 0.95, 2.6),

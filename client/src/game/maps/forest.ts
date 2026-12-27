@@ -16,6 +16,6 @@ export function buildForest(): THREE.Object3D {
     snowTopped(logs.map(log), 0x6b4a35),
     boxes(snowWalls, snowBlocks()),
     boxes([...tower, ...fence(ground)], wood),
-    boxes([box(0, 4.8, 0, 5.9, 0.18, 5.9)], snowMaterial()),
+    boxes([box(0, 5.2, 0, 5.9, 0.18, 5.9)], snowMaterial()),
   );
 }
