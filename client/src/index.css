@@ -236,6 +236,11 @@ body {
     font-size: 18px;
   }
 
+  /* There is no room next to a message in the middle. */
+  .scoreboard:has(~ .overlay) {
+    display: none;
+  }
+
   @media (orientation: portrait) {
     .overlay .turn {
       display: block;

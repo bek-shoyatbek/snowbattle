@@ -4,7 +4,7 @@ Online multiplayer action game in the web browser. Think Counter-Strike, but the
 
 ## Status
 
-Players can join, look around in first person, run, jump, climb stairs, throw snowballs and knock each other out. Everyone plays against everyone. There are no teams, matches or win condition yet, and players can walk through each other.
+Players can join, look around in first person, run, jump, climb stairs, throw snowballs and knock each other out. Everyone plays against everyone for points, and the best player wins the match. There are no teams or player names yet, and players can walk through each other.
 
 ## Commands
 
@@ -38,9 +38,16 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 ## Snowballs
 
 - The rules are numbers in `SNOWBALL` (`shared/src/snowball.ts`): snowballs carried, reload time, hits to knock out, speed and so on.
-- `flySnowball` moves a snowball and finds what it hits. The server uses it to decide hits, and the client uses it only to draw between snapshots.
+- `flySnowball` moves a snowball and finds what it hits. The server uses it to decide hits, and the client uses it only to draw snowballs between snapshots and the aiming line (`client/src/game/aim-line.ts`).
 - Throwing and reloading are part of each input step, so the server limits them the same way as movement. `server/src/game/world.ts` keeps hits, knockouts and the return to a spawn.
 - A thrower sees their own snowball only after the server answers, and hits use where players are on the server. Aiming over a slow connection therefore needs some lead.
+
+## Points and matches
+
+- Points, match length and the break are numbers in `MATCH` (`shared/src/match.ts`). `world.ts` runs the match and keeps the points.
+- The server sends `match` with the time and scores only when something in it changes, so at least once a second. `client/src/Scoreboard.tsx` shows it.
+- Snowballs are harmless in the break. A new match resets points, hits and snowballs, and everyone stays where they are.
+- The match starts over when someone joins an empty server. Points are lost when a player disconnects.
 
 ## Phones
 
@@ -75,6 +82,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - `deploy/deploy.sh` does this on the Mac, in a separate checkout at `~/projects/snowbattle-live`. Don't edit files there. The result shows next to the commit on GitHub, and logs are in `~/Library/Logs/snowbattle/`.
 - `deploy/install.sh` sets up the background jobs. Run it again from the live checkout after changing it or installing another Node version.
 - The game is offline while the Mac is off, asleep or logged out.
+- Through the tunnel a round trip took about 205 ms when measured from Bek's Mac on 2026-12-27, much more than on localhost, so check how things feel on the online game too.
 
 ## Stack
 
@@ -88,19 +96,22 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 
 - First person camera, like CS
 - Players carry 5 snowballs
+- A line shows where a snowball will fly
+- Hits give points, and the player with the most points wins
 - Hosting: client on Cloudflare, server on Bek's Mac behind a Cloudflare Tunnel, deployed from GitHub
 - Two maps to start with: a compact forest, and a house with obstacles and several floors
 
 ## Suggested defaults (not confirmed, change freely)
 
 - Three hits knock a player out for 3 seconds. Making 5 new snowballs takes 2 seconds, and starts with R or when they run out.
-- The server decides movement, hits and knockouts. The client sends player input and draws the result, so a modified client can't cheat by claiming hits.
+- A hit gives 10 points and a knockout 20 more. A match lasts 3 minutes, with a 10 second break.
+- The server decides movement, hits, knockouts and points. The client sends player input and draws the result, so a modified client can't cheat by claiming hits.
 - The game loop and three.js objects stay outside React state. React handles menus, HUD and lobby, and does not re-render every frame.
 - Validate every WebSocket message on the server before using it.
 
 ## Not decided yet
 
-- Game modes, players per match, and win condition
+- Other game modes, and players per match
 - Whether players block each other
 - Accounts or guest play
 
