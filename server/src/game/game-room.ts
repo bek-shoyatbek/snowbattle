@@ -4,6 +4,7 @@ import {
   ROOM,
   findMap,
   readRoom,
+  type BotLevel,
   type Character,
   type ClientMessage,
   type Mode,
@@ -37,6 +38,7 @@ interface Kept {
   isPublic: boolean;
   /** How many bots the manager wants. Fewer play while there is no place for them. */
   bots?: number;
+  botLevel?: BotLevel;
   /** The creator's `key`. They are the manager whenever they are here. */
   creator?: string;
   /** When the manager's timer starts the match. */
@@ -141,7 +143,7 @@ export class GameRoom extends DurableObject<Env> {
       case 'bots': {
         const bots = parseBots(message.data);
         if (!bots || this.world || !player || player !== this.manager()) break;
-        this.keep({ ...this.kept!, bots: bots.count });
+        this.keep({ ...this.kept!, bots: bots.count, botLevel: bots.level ?? this.botLevel() });
         this.broadcastLobby();
         break;
       }
@@ -308,13 +310,17 @@ export class GameRoom extends DurableObject<Env> {
     return botsFor(this.kept!.bots ?? 0, people);
   }
 
+  private botLevel(): BotLevel {
+    return this.kept!.botLevel ?? 'normal';
+  }
+
   /** Bots go when people need their places or coats, and come back when people leave. */
   private updateBots(world: World): void {
     const bots = this.bots();
     world.keepBots(bots.map(({ id }) => id));
     for (const { id, name, character } of bots) {
       if (world.has(id)) world.dress(id, character);
-      else world.addBot(id, name, character);
+      else world.addBot(id, name, character, this.botLevel());
     }
   }
 
@@ -414,6 +420,7 @@ export class GameRoom extends DurableObject<Env> {
       data: {
         managerId: this.manager().id,
         startsIn: startsAt === undefined ? null : Math.max(0, startsAt - Date.now()),
+        botLevel: this.botLevel(),
         players: [
           ...[...this.players.values()].map(({ id, name, character }) => ({ id, name, bot: false, character })),
           ...this.bots(),

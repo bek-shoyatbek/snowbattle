@@ -1,4 +1,4 @@
-import { MAPS, ROOM, SNOWBALL, box, findMap, type GameMap, type Vec3 } from '@snowbattle/shared';
+import { MAPS, ROOM, SNOWBALL, box, findMap, type BotLevel, type GameMap, type Vec3 } from '@snowbattle/shared';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Bot } from './bot.js';
 import { botsFor } from './bots.js';
@@ -23,7 +23,7 @@ describe('Bot', () => {
   ] as const)('walks around %s without getting stuck, also up at %d m', (id, top) => {
     const world = new World(findMap(id)!);
     world.addPlayer('a', 'Idle', LOOK);
-    world.addBot('b', 'Bot', LOOK);
+    world.addBot('b', 'Bot', LOOK, 'normal');
     // Out of the game, so that the bot has nobody to fight.
     world['players'].get('a')!.outFor = Infinity;
     const bot = () => world['players'].get('b')!.move.position;
@@ -42,7 +42,7 @@ describe('Bot', () => {
 
   it.each(ROOM.mapIds)('fights and plays by the rules in %s', (id) => {
     const world = new World(findMap(id)!, 'gun');
-    for (let i = 0; i < ROOM.maxPlayers; i++) world.addBot(`${i}`, 'Bot', LOOK);
+    for (let i = 0; i < ROOM.maxPlayers; i++) world.addBot(`${i}`, 'Bot', LOOK, 'normal');
     for (let i = 0; i < 60 * 30; i++) world.advance(1 / 30);
     const { scores } = world.match();
     expect(scores.filter(({ points }) => points > 0).length).toBeGreaterThan(4);
@@ -50,7 +50,7 @@ describe('Bot', () => {
   });
 
   /** A bot at the origin with somebody 8 m in front of it, who doesn't move. */
-  const meet = (solids: GameMap['solids']) => {
+  const meet = (solids: GameMap['solids'], level: BotLevel = 'normal') => {
     const map: GameMap = {
       id: 'test',
       name: 'Test',
@@ -62,7 +62,7 @@ describe('Bot', () => {
     world.addPlayer('b', 'Idle', LOOK);
     // Next to the wall, on both sides of where the bot starts, and one point where it can hide.
     const paths = new PathFinder('test', { points: [[0, 0, 0], [3, 0, 2]], links: [[0, 1]] });
-    world['players'].get('bot')!.bot = new Bot(map, paths);
+    world['players'].get('bot')!.bot = new Bot(map, paths, level);
     return world;
   };
 
@@ -80,6 +80,18 @@ describe('Bot', () => {
     const { knockouts } = world.match().scores[0]!;
     expect(knockouts).toBeGreaterThan(1);
     expect(throws).toBeGreaterThan(knockouts * SNOWBALL.hitsToKnockOut);
+  });
+
+  it('is better at higher levels', () => {
+    const knockouts = ROOM.botLevels.map((level) => {
+      const world = meet([], level);
+      for (let i = 0; i < 90 * 30; i++) world.advance(1 / 30);
+      return world.match().scores[0]!.knockouts;
+    });
+    const [easy, normal, hard] = knockouts as [number, number, number];
+    expect(easy).toBeGreaterThan(0);
+    expect(normal).toBeGreaterThan(easy);
+    expect(hard).toBeGreaterThan(normal);
   });
 
   it('does not see through walls', () => {

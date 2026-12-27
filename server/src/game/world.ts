@@ -9,6 +9,7 @@ import {
   levelFor,
   stepMovement,
   throwSnowball,
+  type BotLevel,
   type Box,
   type Character,
   type GameMap,
@@ -114,10 +115,10 @@ export class World {
   }
 
   /** Puts a player that the computer plays on a spawn. */
-  addBot(id: string, name: string, character: Character): void {
+  addBot(id: string, name: string, character: Character, level: BotLevel): void {
     this.addPlayer(id, name, character);
     this.paths ??= new PathFinder(this.map.id);
-    this.players.get(id)!.bot = new Bot(this.map, this.paths);
+    this.players.get(id)!.bot = new Bot(this.map, this.paths, level);
   }
 
   /** Removes all bots but these. */

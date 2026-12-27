@@ -137,7 +137,7 @@ export function App() {
           lobby={lobby}
           playerId={playerId}
           onStart={(seconds) => game.current!.startMatch(seconds)}
-          onBots={(count) => game.current!.setBots(count)}
+          onBots={(count, level) => game.current!.setBots(count, level)}
         >
           {characterButton}
         </Lobby>

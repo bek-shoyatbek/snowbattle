@@ -1,4 +1,4 @@
-import { ROOM, type Mode, type Room } from '@snowbattle/shared';
+import { ROOM, type BotLevel, type Mode, type Room } from '@snowbattle/shared';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Icon } from './Icon';
 import { Invite } from './RoomMenu';
@@ -10,14 +10,14 @@ interface Props {
   lobby: LobbyStatus;
   playerId: string;
   onStart(seconds: number | null): void;
-  onBots(count: number): void;
+  onBots(count: number, level: BotLevel): void;
   /** More buttons, next to the link. */
   children: ReactNode;
 }
 
 /** What is on screen before a match, around the players that `lineup.ts` draws. */
 export function Lobby({ room, mode, lobby, playerId, onStart, onBots, children }: Props) {
-  const { managerId, players, startsAt } = lobby;
+  const { managerId, players, startsAt, botLevel } = lobby;
   const bots = players.filter(({ bot }) => bot).length;
   return (
     <div className="lobby">
@@ -56,7 +56,7 @@ export function Lobby({ room, mode, lobby, playerId, onStart, onBots, children }
                 className="light"
                 aria-label="Remove a bot"
                 disabled={bots === 0}
-                onClick={() => onBots(bots - 1)}
+                onClick={() => onBots(bots - 1, botLevel)}
               >
                 <Icon name="minus" />
               </button>
@@ -69,9 +69,17 @@ export function Lobby({ room, mode, lobby, playerId, onStart, onBots, children }
                 className="light"
                 aria-label="Add a bot"
                 disabled={players.length >= ROOM.maxPlayers}
-                onClick={() => onBots(bots + 1)}
+                onClick={() => onBots(bots + 1, botLevel)}
               >
                 <Icon name="plus" />
+              </button>
+              <button
+                type="button"
+                className="light"
+                aria-label={`How good the bots are: ${botLevel}`}
+                onClick={() => onBots(bots, nextLevel(botLevel))}
+              >
+                <Icon name={botLevel} />
               </button>
             </div>
           </div>
@@ -87,6 +95,10 @@ export function Lobby({ room, mode, lobby, playerId, onStart, onBots, children }
     </div>
   );
 }
+
+/** After the last one comes the first again. */
+const nextLevel = (level: BotLevel) =>
+  ROOM.botLevels[(ROOM.botLevels.indexOf(level) + 1) % ROOM.botLevels.length]!;
 
 const secondsUntil = (time: number) => Math.max(0, Math.ceil((time - performance.now()) / 1000));
 

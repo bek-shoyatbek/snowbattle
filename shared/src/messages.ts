@@ -1,7 +1,7 @@
 import type { Character } from './character.js';
 import type { Vec3 } from './map.js';
 import type { MoveInput, MoveState } from './movement.js';
-import type { Mode, PublicRoom } from './room.js';
+import type { BotLevel, Mode, PublicRoom } from './room.js';
 import type { Snowball } from './snowball.js';
 
 /**
@@ -28,8 +28,8 @@ export interface ClientEvents {
   character: { character: Character };
   /** Only from the manager, before a match. Starts it in this many seconds, or `null` stops the timer. */
   start: { seconds: number | null };
-  /** Only from the manager, before a match. How many bots play, see `ROOM.maxBots`. */
-  bots: { count: number };
+  /** Only from the manager, before a match. How many bots play, see `ROOM.maxBots`, and how good they are. */
+  bots: { count: number; level: BotLevel };
   /** What the player did, one entry per movement step, oldest first. */
   input: { steps: InputStep[] };
 }
@@ -62,6 +62,7 @@ export interface ServerEvents {
     managerId: string;
     /** Milliseconds until the match starts by itself, or `null` without a timer. */
     startsIn: number | null;
+    botLevel: BotLevel;
     /** Everyone in the room, in the order they came, and then the bots. */
     players: RoomPlayer[];
   };

@@ -79,7 +79,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 ## Bots
 
 - `server/src/game/bot.ts` plays one bot. It gets the same snapshots as people and answers with the same input steps, so movement, reloading, hits and gun mode need nothing extra. It runs inside `World` and sends no messages.
-- How good bots are is in `SKILL` there: how far they see, how fast they react and turn, how much they miss and how long they wait between throws.
+- The manager picks one level for all bots, from `ROOM.botLevels`. What each means is in `SKILLS` there: how far they see, how fast they react and turn, how much they miss and how long they wait between throws.
 - Bots walk along `server/src/game/paths.json`, which `build-paths.ts` works out from the solid boxes of every map by trying the real movement. A test fails when it no longer fits the maps. `pnpm paths` makes it again. Never edit it by hand.
 - The manager picks how many there are in the lobby (`bots` message). The room keeps that number, and `botsFor` in `bots.ts` gives as many as people leave places for. So they go when a room fills up, also during a match, and come back when people leave.
 - People choose coats first, and a bot whose coat is taken changes its own.
@@ -177,7 +177,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - Three hits knock a player out for 3 seconds. Making 5 new snowballs takes 2 seconds, and starts with R or when they run out.
 - A room has up to 8 players, and whoever makes it picks the map. Rooms are private unless their maker chooses public.
 - In gun mode a rock comes after 3 hits (takes 2 hearts), fire after 6 (takes 1, then burns 2 more in 2 seconds) and a bomb after 10 (takes 2 from everyone within 3 m). A knockout costs one upgrade, and a new match starts everyone from plain snowballs.
-- A room has up to 7 bots, all equally good, and new rooms have none. Only the manager adds or removes them, in the lobby. They miss a bit more than half of their throws and react after 0.7 seconds.
+- A room has up to 7 bots, and new rooms have none. Only the manager changes them, in the lobby. All have the same level: easy, normal (which rooms start with) or hard.
 - Running is 7 m/s, normal speed 5.5 and sitting 2.5. There is no stamina. Computers hold Shift to run and C to sit. It is not Ctrl, because Ctrl+W closes the tab.
 - A hit gives 10 points and a knockout 20 more. A match lasts 3 minutes, with a 10 second break.
 - The server decides movement, hits, knockouts and points. The client sends player input and draws the result, so a modified client can't cheat by claiming hits.

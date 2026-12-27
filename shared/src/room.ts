@@ -6,6 +6,8 @@ export const ROOM = {
   maxPlayers: 8,
   /** They give up their places when more people come. */
   maxBots: 7,
+  /** How good the bots are, worst first. What that means is in the server's `bot.ts`. */
+  botLevels: ['easy', 'normal', 'hard'],
   /** Maps to choose from when making a room. A link can also name any other map. */
   mapIds: ['forest', 'house', 'castle', 'village'],
   maxPasswordLength: 32,
@@ -16,6 +18,7 @@ export const ROOM = {
 } as const;
 
 export type Mode = (typeof ROOM.modes)[number];
+export type BotLevel = (typeof ROOM.botLevels)[number];
 
 const CODE_LENGTH = 8;
 /** 32 of them, so a random byte picks each one equally often. No l or o, which look like 1 and 0. */

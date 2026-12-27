@@ -347,6 +347,13 @@ describe('rooms', () => {
 
     setBots(host, ROOM.maxBots);
     await expect.poll(bots('lobby')).toBe(ROOM.maxPlayers - 2);
+    host.send({ event: 'bots', data: { count: ROOM.maxBots, level: 'hard' } });
+    host.send({ event: 'bots', data: { count: ROOM.maxBots, level: 'godlike' } });
+    // A page from before there were levels sends none, which keeps the one that is set.
+    setBots(host, 1);
+    await expect.poll(bots('lobby')).toBe(1);
+    expect(host.received.at(-1)).toEqual(lobby({ botLevel: 'hard' }));
+    setBots(host, ROOM.maxBots);
     // They are not counted as people.
     expect(host.received.findLast(({ event }) => event === 'online')).toEqual({ event: 'online', data: { count: 2 } });
     const third = await enter('Third');

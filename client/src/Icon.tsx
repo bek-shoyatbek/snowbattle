@@ -29,6 +29,10 @@ const ICONS = {
   timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5"/>',
   hourglass: '<path d="M6 3h12M6 21h12M7 3c0 5 4 6 5 9 1-3 5-4 5-9M7 21c0-5 4-6 5-9 1 3 5 4 5 9"/>',
   bot: '<rect x="4" y="8" width="16" height="12" rx="3"/><path d="M12 8V3.5M9 13v2M15 13v2M1.5 12.5v3M22.5 12.5v3"/>',
+  // One to three bars, for how good the bots are.
+  easy: '<g stroke-width="4.5"><path d="M5 19v-4"/><path d="M12 19v-9" opacity=".25"/><path d="M19 19v-14" opacity=".25"/></g>',
+  normal: '<g stroke-width="4.5"><path d="M5 19v-4"/><path d="M12 19v-9"/><path d="M19 19v-14" opacity=".25"/></g>',
+  hard: '<g stroke-width="4.5"><path d="M5 19v-4"/><path d="M12 19v-9"/><path d="M19 19v-14"/></g>',
   minus: '<path d="M4 12h16"/>',
   plus: '<path d="M12 4v16M4 12h16"/>',
   down: '<path d="M6 9l6 6 6-6"/>',

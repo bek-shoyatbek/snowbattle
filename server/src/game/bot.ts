@@ -3,6 +3,7 @@ import {
   SNOWBALL,
   STEP_SECONDS,
   isClear,
+  type BotLevel,
   type GameMap,
   type InputStep,
   type OtherPlayer,
@@ -11,21 +12,28 @@ import {
 } from '@snowbattle/shared';
 import { PathFinder, distance } from './paths.js';
 
-/** How good bots are. Angles are in radians. */
-const SKILL = {
+/** How good a bot is. Angles are in radians. */
+interface Skill {
   /** Metres a bot can see, and only what is in front of it. */
-  sight: 30,
-  /** Closer than this it also notices who is behind it. */
-  hearing: 4,
+  sight: number;
   /** From seeing somebody to throwing at them. */
-  reactSeconds: 0.7,
+  reactSeconds: number;
   /** Fastest turn in a second. */
-  turn: 5,
+  turn: number;
   /** Typical error of a throw. At 10 m, 0.08 is 0.8 m. */
-  error: 0.08,
+  error: number;
   /** Time between throws, plus up to as much again. */
-  pauseSeconds: 0.6,
-} as const;
+  pauseSeconds: number;
+}
+
+const SKILLS: Record<BotLevel, Skill> = {
+  easy: { sight: 20, reactSeconds: 1.3, turn: 3, error: 0.24, pauseSeconds: 1.3 },
+  normal: { sight: 30, reactSeconds: 0.7, turn: 5, error: 0.08, pauseSeconds: 0.6 },
+  hard: { sight: 40, reactSeconds: 0.35, turn: 8, error: 0.04, pauseSeconds: 0.3 },
+};
+
+/** Closer than this, bots also notice who is behind them. */
+const HEARING = 4;
 
 /** Seconds between looking around. In between, a bot only keeps walking, turning and throwing. */
 const LOOK_EVERY = 0.15;
@@ -85,11 +93,14 @@ export class Bot {
   /** Where the bot was when it last made progress, and how long ago. */
   private progress = { at: { x: 0, y: 0, z: 0 }, ago: 0 };
   private out = true;
+  private readonly skill: Skill;
 
   constructor(
     private readonly map: GameMap,
     private readonly paths: PathFinder,
+    level: BotLevel,
   ) {
+    this.skill = SKILLS[level];
     // Not all in the same update.
     this.untilLook = Math.random() * LOOK_EVERY;
   }
@@ -138,6 +149,7 @@ export class Bot {
     this.path = [];
     this.hiding = false;
     this.hits = 0;
+    this.miss = { yaw: this.error(), pitch: this.error() / 2 };
     this.progress = { at: view.self.position, ago: 0 };
   }
 
@@ -164,7 +176,7 @@ export class Bot {
     this.hits = hits;
     const seen = others
       .map((other) => ({ other, away: distance(other.position, self.position) }))
-      .filter(({ other, away }) => away < SKILL.sight && (alert || away < SKILL.hearing || this.isInFront(self.position, other)))
+      .filter(({ other, away }) => away < this.skill.sight && (alert || away < HEARING || this.isInFront(self.position, other)))
       .sort((a, b) => a.away - b.away);
     for (const { other } of seen) {
       const aimAt = this.visiblePart(eyes, other);
@@ -340,20 +352,20 @@ export class Bot {
     const yaw = yawTo(self.position, at) + this.miss.yaw;
     const pitch = Math.atan2(at.y - hand + drop, flat) + this.miss.pitch;
     const ready = this.turnTo(yaw, pitch, seconds);
-    if (!ready || reloading || carried === 0 || target.seenFor < SKILL.reactSeconds || this.untilThrow > 0) return false;
-    this.untilThrow = SKILL.pauseSeconds * (1 + Math.random());
+    if (!ready || reloading || carried === 0 || target.seenFor < this.skill.reactSeconds || this.untilThrow > 0) return false;
+    this.untilThrow = this.skill.pauseSeconds * (1 + Math.random());
     this.miss = { yaw: this.error(), pitch: this.error() / 2 };
     return true;
   }
 
   /** Small errors are more likely than large ones. */
   private error(): number {
-    return (Math.random() + Math.random() + Math.random() - 1.5) * 2 * SKILL.error;
+    return (Math.random() + Math.random() + Math.random() - 1.5) * 2 * this.skill.error;
   }
 
   /** Returns true when the bot looks there. */
   private turnTo(yaw: number, pitch: number, seconds: number): boolean {
-    const most = SKILL.turn * seconds;
+    const most = this.skill.turn * seconds;
     const turn = wrap(yaw - this.yaw);
     const tilt = pitch - this.pitch;
     this.yaw = wrap(this.yaw + clamp(turn, most));

@@ -3,6 +3,7 @@ import {
   ROOM,
   SNOWBALL,
   findMap,
+  type BotLevel,
   type GameMap,
   type InputStep,
   type Mode,
@@ -94,8 +95,8 @@ export interface Game {
   sendCharacter(): void;
   /** Only works for the manager. `null` stops the timer. */
   startMatch(seconds: number | null): void;
-  /** How many bots play. Only works for the manager. */
-  setBots(count: number): void;
+  /** How many bots play and how good they are. Only works for the manager. */
+  setBots(count: number, level: BotLevel): void;
   /** Stops the game and cleans up. */
   stop(): void;
 }
@@ -329,7 +330,7 @@ export function startGame(
   return {
     sendCharacter,
     startMatch: (seconds) => connection.send({ event: 'start', data: { seconds } }),
-    setBots: (count) => connection.send({ event: 'bots', data: { count } }),
+    setBots: (count, level) => connection.send({ event: 'bots', data: { count, level } }),
     stop,
   };
 }

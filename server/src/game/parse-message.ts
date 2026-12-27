@@ -38,11 +38,15 @@ export function parseStart(body: unknown): ClientEvents['start'] | undefined {
   return seconds >= 0 && seconds <= MAX_START_SECONDS ? { seconds } : undefined;
 }
 
-export function parseBots(body: unknown): ClientEvents['bots'] | undefined {
+/** Pages opened before there were levels don't send one, and must still be able to change the number. */
+export function parseBots(body: unknown): Partial<ClientEvents['bots']> | undefined {
   if (!isRecord(body)) return undefined;
-  const { count } = body;
+  const { count, level } = body;
   if (typeof count !== 'number' || !Number.isInteger(count)) return undefined;
-  return count >= 0 && count <= ROOM.maxBots ? { count } : undefined;
+  if (count < 0 || count > ROOM.maxBots) return undefined;
+  if (level === undefined) return { count };
+  const known = ROOM.botLevels.find((one) => one === level);
+  return known && { count, level: known };
 }
 
 export function parseCharacter(body: unknown): ClientEvents['character'] | undefined {
