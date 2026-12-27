@@ -11,6 +11,7 @@
     "dev": "pnpm --filter @snowbattle/shared build && pnpm -r --parallel dev",
     "build": "pnpm -r build",
     "deploy": "pnpm --filter @snowbattle/server run deploy",
+    "deploy:staging": "pnpm --filter @snowbattle/server run deploy --env staging",
     "test": "pnpm --filter @snowbattle/shared build && pnpm -r test",
     "typecheck": "pnpm --filter @snowbattle/shared build && pnpm -r typecheck",
     "lint": "oxlint client server shared"
