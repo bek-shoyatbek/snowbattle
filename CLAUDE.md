@@ -125,7 +125,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - Everything runs on Cloudflare's free Workers plan: https://snowbattle.bekdev.uz serves the built client and takes the WebSockets at `/ws`. `wrangler.jsonc` sets it up.
 - `server/src/index.ts` sends each connection to a Durable Object: `GameRoom`, one for each room code, or `Lobby`, a single one with the list of public rooms. Cloudflare starts a room near its first player.
 - Every push to `main` goes online by itself in about a minute. The result shows next to the commit on GitHub as "Workers Builds: snowbattle". Only push finished work. `pnpm build && pnpm run deploy` puts the current files online by hand.
-- New work goes to the `staging` branch first, which is online at https://staging.snowbattle.bekdev.uz. Merge `staging` into `main` to put it on the real address. By hand it is `pnpm build && pnpm run deploy:staging`.
+- New work goes to the `staging` branch first, which is online at https://staging.snowbattle.bekdev.uz. A push there goes online by itself too, shown as "Workers Builds: snowbattle-staging". Merge `staging` into `main` to put it on the real address. By hand it is `pnpm build && pnpm run deploy:staging`.
 - Staging is a second Worker, `snowbattle-staging`, with its own rooms (`env.staging` in `wrangler.jsonc`). Bindings are not inherited there, so add a new one in both places. Both share the daily limits below.
 - Every deploy restarts the rooms of its own Worker, so it ends every match running there. Players get back into their room by themselves.
 - Free Durable Objects allow 100,000 requests and 13,000 GB-s a day, until 00:00 UTC. A room uses 0.125 GB-s each second someone is in it, so all rooms together get about 28 hours a day.
