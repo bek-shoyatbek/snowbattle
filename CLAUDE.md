@@ -42,6 +42,13 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - Throwing and reloading are part of each input step, so the server limits them the same way as movement. `server/src/game/world.ts` keeps hits, knockouts and the return to a spawn.
 - A thrower sees their own snowball only after the server answers, and hits use where players are on the server. Aiming over a slow connection therefore needs some lead.
 
+## Modes
+
+- A room plays one of `ROOM.modes`: `simple`, or `gun`, where hits upgrade a player's snowballs. A gun room's link has `&mode=gun`. As with the map, the first player's link decides.
+- `SNOWBALL_KINDS` (`shared/src/snowball.ts`) lists the kinds in order, with the hits each one needs and what it does: hearts taken at once, hearts burnt afterwards and how far it explodes. Change the balance there. Simple mode uses only the first.
+- All kinds fly the same way, so aiming never changes. Walls and crates protect from a bomb, and it never hurts its thrower.
+- To add a kind, also give it an icon with the same name in `Icon.tsx`, a `--fill` colour in `index.css` and a look in `LOOKS` (`client/src/game/snowballs.ts`).
+
 ## Players
 
 - `client/src/game/figure.ts` draws the other players as children in snowsuits. It is all code, with no model files.
@@ -124,12 +131,14 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - Hits give points, and the player with the most points wins
 - Hosting: client on Cloudflare, server on Bek's Mac behind a Cloudflare Tunnel, deployed from GitHub
 - All playing happens in rooms that players make and share with friends, with a password if they like. There is no open game on the main page, but it lists public rooms that everyone can join.
+- Two modes: simple, and gun mode, where a player's snowballs get better as they hit more people
 - Two maps to start with: a compact forest, and a house with obstacles and several floors
 
 ## Suggested defaults (not confirmed, change freely)
 
 - Three hits knock a player out for 3 seconds. Making 5 new snowballs takes 2 seconds, and starts with R or when they run out.
 - A room has up to 8 players, and whoever makes it picks the map. Rooms are private unless their maker chooses public.
+- In gun mode a rock comes after 3 hits (takes 2 hearts), fire after 6 (takes 1, then burns 2 more in 2 seconds) and a bomb after 10 (takes 2 from everyone within 3 m). A knockout costs one upgrade, and a new match starts everyone from plain snowballs.
 - A hit gives 10 points and a knockout 20 more. A match lasts 3 minutes, with a 10 second break.
 - The server decides movement, hits, knockouts and points. The client sends player input and draws the result, so a modified client can't cheat by claiming hits.
 - The game loop and three.js objects stay outside React state. React handles menus, HUD and lobby, and does not re-render every frame.
@@ -137,7 +146,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 
 ## Not decided yet
 
-- Other game modes
+- More game modes
 - Whether players block each other
 - Accounts, so that a name belongs to one player
 

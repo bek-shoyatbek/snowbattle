@@ -1,6 +1,6 @@
 import type { Vec3 } from './map.js';
 import type { MoveInput, MoveState } from './movement.js';
-import type { PublicRoom } from './room.js';
+import type { Mode, PublicRoom } from './room.js';
 import type { Snowball } from './snowball.js';
 
 /**
@@ -37,7 +37,7 @@ export interface InputStep extends MoveInput {
 /** Messages the server sends to the client. */
 export interface ServerEvents {
   /** Sent once, when the player is in the game. `yaw` is where to look first. */
-  welcome: { playerId: string; mapId: string; yaw: number };
+  welcome: { playerId: string; mapId: string; mode: Mode; yaw: number };
   /** Public rooms, for the main page. Sent to connections without a room, at once and at every change. */
   rooms: { rooms: PublicRoom[] };
   /** Sent instead of `welcome` when the room needs a password, and again when that was `wrong`. */
@@ -62,6 +62,10 @@ export interface ServerEvents {
     reloading: boolean;
     /** Times the receiver was hit since they last came back. */
     hits: number;
+    /** Hits that count towards better snowballs, see `levelFor`. Always 0 in simple mode. */
+    upgradeHits: number;
+    /** True while the receiver keeps losing hearts to fire. */
+    burning: boolean;
     /** Players the receiver has knocked out in this match. */
     knockouts: number;
     /** Seconds until a knocked out receiver comes back, or 0 while they play. */
@@ -69,9 +73,9 @@ export interface ServerEvents {
     /** Everyone else who is not knocked out. */
     others: OtherPlayer[];
     /** Snowballs in the air. */
-    snowballs: Snowball[];
+    snowballs: (Snowball & { level: number })[];
     /** Where snowballs landed since the previous snapshot. */
-    splats: Vec3[];
+    splats: Splat[];
   };
   /** Sent to everyone whenever any of it changes. */
   match: {
@@ -81,6 +85,11 @@ export interface ServerEvents {
     /** Everyone in the game, best first. */
     scores: Score[];
   };
+}
+
+/** Where a snowball landed, and which of `SNOWBALL_KINDS` it was. */
+export interface Splat extends Vec3 {
+  level: number;
 }
 
 export interface Score {
@@ -99,6 +108,7 @@ export interface OtherPlayer {
   position: Vec3;
   yaw: number;
   pitch: number;
+  burning: boolean;
 }
 
 /** Union of `{ event, data }` for every event in the map. */

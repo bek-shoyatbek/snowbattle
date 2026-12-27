@@ -98,7 +98,7 @@ export function createFigure(number: number): Figure {
   };
 }
 
-function paint(geometry: THREE.BufferGeometry, color: string): THREE.BufferGeometry {
+export function paint(geometry: THREE.BufferGeometry, color: string): THREE.BufferGeometry {
   const { r, g, b } = new THREE.Color(color);
   const colors = Array.from({ length: geometry.getAttribute('position').count }, () => [r, g, b]);
   return geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors.flat(), 3));

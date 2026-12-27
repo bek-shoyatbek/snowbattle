@@ -1,7 +1,8 @@
 import { PLAYER, type OtherPlayer, type ServerEvents, type Vec3 } from '@snowbattle/shared';
 import * as THREE from 'three';
 import { wrapAngle } from './controls';
-import { createFigure, type Figure } from './figure';
+import { createFigure, paint, type Figure } from './figure';
+import { merged } from './maps/kit';
 import { dispose } from './scene';
 import { STRIDE } from './walker';
 
@@ -17,6 +18,8 @@ interface Sample extends OtherPlayer {
 
 interface Other extends Figure {
   samples: Sample[];
+  /** Shown while the player burns. */
+  flames: THREE.Mesh;
   /** Metres walked, for the legs. */
   walked: number;
   /** From 0 when standing still to 1 when running. */
@@ -46,7 +49,8 @@ export class OtherPlayers {
     for (const other of others) {
       let figure = this.figures.get(other.id);
       if (!figure) {
-        figure = { ...createFigure(other.number), samples: [], walked: 0, pace: 0 };
+        figure = { ...createFigure(other.number), flames: createFlames(), samples: [], walked: 0, pace: 0 };
+        figure.body.add(figure.flames);
         this.figures.set(other.id, figure);
         this.group.add(figure.body);
       }
@@ -79,6 +83,9 @@ export class OtherPlayers {
         new THREE.Vector3().copy(to.position),
         share,
       );
+      figure.flames.visible = to.burning;
+      figure.flames.scale.y = 1 + 0.25 * Math.sin(now / 40);
+
       body.rotation.y = from.yaw + wrapAngle(to.yaw - from.yaw) * share;
 
       // Players can walk through each other, and the inside of a hat would block the view.
@@ -96,4 +103,19 @@ export class OtherPlayers {
       );
     }
   }
+}
+
+/** A ring of flames around the feet, up to the shoulders, so the coat still shows who it is. */
+function createFlames(): THREE.Mesh {
+  const flames = Array.from({ length: 7 }, (_, i) => {
+    const angle = (i / 7) * Math.PI * 2;
+    const height = i % 2 ? 0.7 : 1.1;
+    return paint(
+      new THREE.ConeGeometry(0.13, height, 6).translate(0.36 * Math.cos(angle), height / 2, 0.36 * Math.sin(angle)),
+      i % 2 ? '#ffd34d' : '#ff7a1a',
+    );
+  });
+  const mesh = merged(flames, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.85 }));
+  mesh.castShadow = mesh.receiveShadow = false;
+  return mesh;
 }

@@ -15,7 +15,34 @@ export const SNOWBALL = {
   hitsToKnockOut: 3,
   /** A knocked out player comes back after this long. */
   knockOutSeconds: 3,
+  /** Time between two hearts lost to fire. */
+  burnSeconds: 1,
 } as const;
+
+interface SnowballKind {
+  id: 'snowball' | 'rock' | 'fire' | 'bomb';
+  /** Hits a player needs in gun mode to throw this kind. */
+  fromHits: number;
+  /** Hearts a hit takes at once. */
+  hearts: number;
+  /** Hearts lost afterwards, one every `burnSeconds`. */
+  burns: number;
+  /** Hits everyone this many metres around, unless a wall is between. 0 hits only who it touches. */
+  blast: number;
+}
+
+/** What gun mode upgrades to, in order. Simple mode only uses the first. A `level` is a place in this list. */
+export const SNOWBALL_KINDS: readonly SnowballKind[] = [
+  { id: 'snowball', fromHits: 0, hearts: 1, burns: 0, blast: 0 },
+  { id: 'rock', fromHits: 3, hearts: 2, burns: 0, blast: 0 },
+  { id: 'fire', fromHits: 6, hearts: 1, burns: 2, blast: 0 },
+  { id: 'bomb', fromHits: 10, hearts: 2, burns: 0, blast: 3 },
+];
+
+/** The best kind a player with this many upgrade hits can throw. */
+export function levelFor(upgradeHits: number): number {
+  return SNOWBALL_KINDS.findLastIndex(({ fromHits }) => upgradeHits >= fromHits);
+}
 
 export interface Snowball {
   position: Vec3;
@@ -76,13 +103,18 @@ export function flySnowball(
   };
 }
 
-/** How much of the way a snowball covers before it touches `box`: 0 to 1, or Infinity. */
-function shareBefore(box: Box, from: Vec3, to: Vec3): number {
+/** Whether none of `boxes` is between two points. */
+export function isClear(from: Vec3, to: Vec3, boxes: readonly Box[]): boolean {
+  return boxes.every((box) => shareBefore(box, from, to, 0) === Infinity);
+}
+
+/** How much of the way a ball covers before it touches `box`: 0 to 1, or Infinity. */
+function shareBefore(box: Box, from: Vec3, to: Vec3, radius: number = SNOWBALL.radius): number {
   let enter = 0;
   let leave = 1;
   for (const axis of ['x', 'y', 'z'] as const) {
-    const min = box.min[axis] - SNOWBALL.radius;
-    const max = box.max[axis] + SNOWBALL.radius;
+    const min = box.min[axis] - radius;
+    const max = box.max[axis] + radius;
     const start = from[axis];
     const distance = to[axis] - start;
     if (distance === 0) {

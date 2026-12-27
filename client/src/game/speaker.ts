@@ -12,9 +12,12 @@ const SOUNDS = {
   throw: { takes: 3, volume: 0.5 },
   splat: { takes: 3, volume: 0.8 },
   hit: { takes: 2, volume: 0.9 },
+  fire: { takes: 1, volume: 0.7 },
+  boom: { takes: 1, volume: 1 },
   reload: { takes: 1, volume: 0.4 },
   knockout: { takes: 1, volume: 1 },
   score: { takes: 1, volume: 0.45 },
+  upgrade: { takes: 1, volume: 0.45 },
   respawn: { takes: 1, volume: 0.4 },
 };
 export type SoundName = keyof typeof SOUNDS;

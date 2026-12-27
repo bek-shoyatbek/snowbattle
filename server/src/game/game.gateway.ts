@@ -126,7 +126,7 @@ export class GameGateway
     const { yaw } = game.world.addPlayer(playerId);
     this.logger.log(`Player ${playerId} connected`);
 
-    this.send(socket, { event: 'welcome', data: { playerId, mapId: game.world.map.id, yaw } });
+    this.send(socket, { event: 'welcome', data: { playerId, mapId: game.world.map.id, mode: game.world.mode, yaw } });
     this.broadcastOnline(game);
     if (game.isPublic) this.broadcastRooms();
   }
@@ -174,7 +174,7 @@ export class GameGateway
       code: room.code,
       password,
       isPublic: room.isPublic,
-      world: new World(findMap(room.mapId)!),
+      world: new World(findMap(room.mapId)!, room.mode),
       players: new Map(),
       sentMatch: '',
       emptySince: 0,
@@ -236,7 +236,7 @@ export class GameGateway
   private publicRooms(): ServerMessage {
     const rooms = [...this.games.values()]
       .filter(({ isPublic }) => isPublic)
-      .map(({ code, world, players }) => ({ code, mapId: world.map.id, players: players.size }))
+      .map(({ code, world, players }) => ({ code, mapId: world.map.id, mode: world.mode, players: players.size }))
       .sort((a, b) => (b.players % ROOM.maxPlayers) - (a.players % ROOM.maxPlayers))
       .slice(0, MAX_LISTED);
     return { event: 'rooms', data: { rooms } };

@@ -1,8 +1,13 @@
-import { MAX_NAME_LENGTH, ROOM, cleanName, findMap, type PublicRoom, type Room } from '@snowbattle/shared';
+import { MAX_NAME_LENGTH, ROOM, cleanName, findMap, type Mode, type PublicRoom, type Room } from '@snowbattle/shared';
 import { useRef, useState, type InputHTMLAttributes } from 'react';
-import { Icon, isIcon } from './Icon';
+import { Icon, isIcon, type IconName } from './Icon';
 import { isTouchDevice } from './game/touch';
 import { logIn, openNewRoom, openRoom, playerName, roomLink, savedPassword } from './net/room';
+
+const MODES: Record<Mode, { icon: IconName; name: string }> = {
+  simple: { icon: 'snowball', name: 'Simple' },
+  gun: { icon: 'bomb', name: 'Gun' },
+};
 
 /** Asks what to call the player. There are no accounts, so this is all there is to logging in. */
 export function LogIn() {
@@ -43,12 +48,13 @@ export function PublicRooms({ rooms }: { rooms: PublicRoom[] | undefined }) {
       {!rooms && <Spinner />}
       {rooms?.length === 0 && <p>No rooms yet</p>}
       <ul className="rooms">
-        {rooms?.map(({ code, mapId, players }) => (
+        {rooms?.map(({ code, mapId, mode, players }) => (
           <li key={code}>
             <MapName id={mapId} />
+            <ModeIcon mode={mode} />
             <Players count={players} />
             {players < ROOM.maxPlayers ? (
-              <a className="button" href={roomLink({ code, mapId, locked: false, isPublic: true })}>
+              <a className="button" href={roomLink({ code, mapId, mode, locked: false, isPublic: true })}>
                 <Icon name="join" />
                 Join
               </a>
@@ -64,11 +70,21 @@ export function PublicRooms({ rooms }: { rooms: PublicRoom[] | undefined }) {
 
 /** Makes a room and opens it. */
 export function NewRoom() {
+  const [mode, setMode] = useState<Mode>('simple');
   const [isPublic, setPublic] = useState(false);
   const [password, setPassword] = useState('');
   return (
     <section className="room-menu">
       <h2>New room</h2>
+      <div className="row">
+        {ROOM.modes.map((id) => (
+          <label className="button" key={id}>
+            <input type="radio" name="mode" checked={mode === id} onChange={() => setMode(id)} />
+            <Icon name={MODES[id].icon} />
+            {MODES[id].name}
+          </label>
+        ))}
+      </div>
       <div className="row">
         <label className="button">
           <input type="radio" name="who" checked={!isPublic} onChange={() => setPublic(false)} />
@@ -96,7 +112,7 @@ export function NewRoom() {
             type="button"
             key={id}
             aria-label={`Make a room: ${findMap(id)!.name}`}
-            onClick={() => openNewRoom(id, isPublic, isPublic ? '' : password.trim())}
+            onClick={() => openNewRoom(id, mode, isPublic, isPublic ? '' : password.trim())}
           >
             <MapName id={id} />
           </button>
@@ -143,6 +159,15 @@ function MapName({ id }: { id: string }) {
   );
 }
 
+/** An older server sends no mode, as a deploy puts the page online first. */
+function ModeIcon({ mode = 'simple' }: { mode?: Mode }) {
+  return (
+    <span role="img" aria-label={`${MODES[mode].name} mode`}>
+      <Icon name={MODES[mode].icon} />
+    </span>
+  );
+}
+
 export function Players({ count }: { count: number }) {
   return (
     <span className="with-icon players" role="img" aria-label={`${count} of ${ROOM.maxPlayers} players`}>
@@ -182,7 +207,7 @@ function PasswordField(props: InputHTMLAttributes<HTMLInputElement>) {
 }
 
 /** Shows the link of the room to send to friends. */
-export function Invite({ room, online, full }: { room: Room; online: number; full: boolean }) {
+export function Invite({ room, mode, online, full }: { room: Room; mode: Mode; online: number; full: boolean }) {
   const link = roomLink(room);
   const password = savedPassword();
   const field = useRef<HTMLInputElement>(null);
@@ -212,6 +237,7 @@ export function Invite({ room, online, full }: { room: Room; online: number; ful
         <span role="img" aria-label={room.isPublic ? 'Public room' : 'Private room'}>
           <Icon name={room.isPublic ? 'globe' : 'lock'} />
         </span>
+        <ModeIcon mode={mode} />
         {full ? 'Room full' : <Players count={online} />}
         {password && (
           <span className="with-icon">

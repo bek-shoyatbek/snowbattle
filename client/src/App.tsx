@@ -1,4 +1,4 @@
-import { SNOWBALL } from '@snowbattle/shared';
+import { SNOWBALL, SNOWBALL_KINDS, levelFor } from '@snowbattle/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Icon, type IconName } from './Icon';
 import { Invite, LogIn, NewRoom, PasswordForm, Players, PublicRooms, Spinner } from './RoomMenu';
@@ -30,10 +30,12 @@ export function App() {
   );
 
   const { connected, full, locked, online, latency, playing } = status;
-  const { carried, reloading, hits, knockouts, backIn, match, playerId } = status;
+  const { carried, reloading, hits, upgradeHits, burning, knockouts, backIn, match, mode, playerId } = status;
   return (
     <>
       <div className="game" ref={container} />
+      {/* Before the numbers, so that they stay easy to read on top of it. */}
+      {burning && <div className="flash burning" />}
       {room && (
         <div className="hud">
           {connected && <Players count={online} />}
@@ -52,7 +54,7 @@ export function App() {
       {connected && (
         <div className="fight">
           <Meter
-            icon="snowball"
+            icon={SNOWBALL_KINDS[mode === 'gun' ? levelFor(upgradeHits) : 0]!.id}
             left={carried}
             of={SNOWBALL.carried}
             label={reloading ? 'Making snowballs' : 'Snowballs'}
@@ -68,6 +70,7 @@ export function App() {
             <Icon name="knockout" />
             {knockouts}
           </p>
+          {mode === 'gun' && <Upgrades hits={upgradeHits} />}
         </div>
       )}
       {connected && !match.over && <Scoreboard match={match} playerId={playerId} />}
@@ -147,7 +150,7 @@ export function App() {
               </span>
             </div>
           )}
-          <Invite room={room} online={online} full={full} />
+          <Invite room={room} mode={mode} online={online} full={full} />
         </div>
       )}
     </>
@@ -165,10 +168,31 @@ interface MeterProps {
 /** One icon for each thing the player can have, filled for those that are left. */
 function Meter({ icon, left, of, label, busy }: MeterProps) {
   return (
-    <p className={busy ? 'meter busy' : 'meter'} role="img" aria-label={`${label}: ${left} of ${of}`}>
+    <p className={`meter ${icon} ${busy ? 'busy' : ''}`} role="img" aria-label={`${label}: ${left} of ${of}`}>
       {Array.from({ length: of }, (_, index) => (
         <span key={index} className={index < left ? 'left' : undefined}>
           <Icon name={icon} />
+        </span>
+      ))}
+    </p>
+  );
+}
+
+/** Every kind of snowball in gun mode, with how close the player is to the next one. */
+function Upgrades({ hits }: { hits: number }) {
+  const level = levelFor(hits);
+  const next = SNOWBALL_KINDS[level + 1];
+  const { id, fromHits } = SNOWBALL_KINDS[level]!;
+  const label = next ? `${id}, ${next.fromHits - hits} more hits for ${next.id}` : id;
+  return (
+    <p className="meter upgrades" role="img" aria-label={`Throwing: ${label}`}>
+      {SNOWBALL_KINDS.map((kind, index) => (
+        <span
+          key={kind.id}
+          className={`${kind.id} ${index <= level ? 'left' : ''} ${index === level ? 'current' : ''}`}
+        >
+          <Icon name={kind.id} />
+          {kind === next && <i style={{ width: `${((hits - fromHits) / (next.fromHits - fromHits)) * 100}%` }} />}
         </span>
       ))}
     </p>

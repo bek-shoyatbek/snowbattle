@@ -18,6 +18,9 @@ const ICONS = {
   throw: '<circle cx="15" cy="9" r="5" fill="currentColor"/><path d="M3 21l6-6M3 14l3-3M10 21l3-3"/>',
   mouse: '<rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v7M6 10h12"/>',
   snowball: '<circle cx="12" cy="12" r="8"/>',
+  rock: '<path d="M4 15l2.5-8L13 4l6 4 1.5 7-5 5H8z"/><path d="M6.5 7l5 4.5L19 8M11.5 11.5L10 20" fill="none"/>',
+  fire: '<path d="M12.5 2.5c.5 4 5.5 6 5.5 11.5a6 6 0 0 1-12 0c0-2.5 1-4 2.5-5.5 0 2 .8 3 1.8 3.5.2-4 .7-7 2.2-9.5z"/>',
+  bomb: '<circle cx="10.5" cy="14" r="7"/><path d="M15.5 9l2-2c1-1 2-1 3 0M20.5 3v1M22.5 5.5h-1" fill="none"/>',
   heart: '<path d="M12 20S4 15 4 9a4 4 0 0 1 8-1.5A4 4 0 0 1 20 9c0 6-8 11-8 11z"/>',
   knockout:
     '<path d="M12 3l2.7 5.9 6.3.7-4.7 4.3 1.3 6.3L12 17l-5.6 3.2 1.3-6.3L3 9.6l6.3-.7z" fill="currentColor"/>',

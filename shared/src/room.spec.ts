@@ -13,8 +13,10 @@ describe('room links', () => {
       const code = roomCode(Uint8Array.from({ length: 8 }, (_, i) => first + i));
       for (const mapId of ROOM.mapIds) {
         for (const [locked, isPublic] of [[false, false], [true, false], [false, true]] as const) {
-          const room = { code, mapId, locked, isPublic };
-          expect(read(roomQuery(room))).toEqual(room);
+          for (const mode of ROOM.modes) {
+            const room = { code, mapId, mode, locked, isPublic };
+            expect(read(roomQuery(room))).toEqual(room);
+          }
         }
       }
     }
@@ -25,6 +27,7 @@ describe('room links', () => {
     expect(read('room=short&map=house')).toBeUndefined();
     expect(read('room=ABCDEFGH&map=house')).toBeUndefined();
     expect(read('room=abcdefgh&map=moon')).toMatchObject({ code: 'abcdefgh', mapId: ROOM.mapIds[0] });
+    expect(read('room=abcdefgh&map=house&mode=chess')).toMatchObject({ mode: 'simple' });
   });
 
   it('never makes a room with a password public', () => {

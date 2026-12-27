@@ -2,7 +2,7 @@ import type { AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
 import { WsAdapter } from '@nestjs/platform-ws';
 import { Test } from '@nestjs/testing';
-import { ROOM, WS_PATH, roomQuery, type ServerMessage } from '@snowbattle/shared';
+import { ROOM, WS_PATH, roomQuery, type Mode, type ServerMessage } from '@snowbattle/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { AppModule } from '../app.module.js';
@@ -31,8 +31,8 @@ describe('GameGateway', () => {
   let server: string;
   /** A room without a password. */
   let url: string;
-  const roomUrl = (code: string, mapId = 'forest', locked = false, isPublic = false) =>
-    `${server}?${roomQuery({ code, mapId, locked, isPublic })}`;
+  const roomUrl = (code: string, mapId = 'forest', locked = false, isPublic = false, mode: Mode = 'simple') =>
+    `${server}?${roomQuery({ code, mapId, mode, locked, isPublic })}`;
 
   beforeEach(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -52,7 +52,7 @@ describe('GameGateway', () => {
     const player = new TestPlayer(url);
     await player.waitFor({
       event: 'welcome',
-      data: { playerId: expect.any(String), mapId: 'forest', yaw: expect.any(Number) },
+      data: { playerId: expect.any(String), mapId: 'forest', mode: 'simple', yaw: expect.any(Number) },
     });
   });
 
@@ -67,10 +67,12 @@ describe('GameGateway', () => {
     const sneaky = new TestPlayer(roomUrl('00000000', 'forest', false, true));
     await sneaky.waitFor({ event: 'online', data: { count: 2 } });
 
-    const host = new TestPlayer(roomUrl('abcdefgh', 'house', false, true));
-    await visitor.waitFor(list({ code: 'abcdefgh', mapId: 'house', players: 1 }));
+    const host = new TestPlayer(roomUrl('abcdefgh', 'house', false, true, 'gun'));
+    await visitor.waitFor(list({ code: 'abcdefgh', mapId: 'house', mode: 'gun', players: 1 }));
     const guest = new TestPlayer(roomUrl('abcdefgh', 'house', false, true));
-    await visitor.waitFor(list({ code: 'abcdefgh', mapId: 'house', players: 2 }));
+    await visitor.waitFor(list({ code: 'abcdefgh', mapId: 'house', mode: 'gun', players: 2 }));
+    // The first player's link decides the mode, like the map.
+    await guest.waitFor({ event: 'welcome', data: expect.objectContaining({ mode: 'gun' }) });
 
     visitor.received.length = 0;
     host.socket.close();

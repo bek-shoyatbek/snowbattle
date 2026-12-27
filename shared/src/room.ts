@@ -7,7 +7,11 @@ export const ROOM = {
   /** Maps to choose from when making a room. A link can also name any other map. */
   mapIds: ['forest', 'house'],
   maxPasswordLength: 32,
+  /** In `gun` mode, hits upgrade a player's snowballs through `SNOWBALL_KINDS`. */
+  modes: ['simple', 'gun'],
 } as const;
+
+export type Mode = (typeof ROOM.modes)[number];
 
 const CODE_LENGTH = 8;
 /** 32 of them, so a random byte picks each one equally often. No l or o, which look like 1 and 0. */
@@ -23,6 +27,8 @@ export interface Room {
   code: string;
   /** Used by whoever comes first. Others get the map the room already plays. */
   mapId: string;
+  /** Used by whoever comes first, like the map. */
+  mode: Mode;
   /** True when players need a password. */
   locked: boolean;
   /** True when the main page lists it for everyone. Never together with `locked`. */
@@ -33,6 +39,7 @@ export interface Room {
 export interface PublicRoom {
   code: string;
   mapId: string;
+  mode: Mode;
   players: number;
 }
 
@@ -42,8 +49,9 @@ export function roomCode(randomBytes: Uint8Array): string {
 }
 
 /** The part of a link after the `?`. The page and the WebSocket use the same. */
-export function roomQuery({ code, mapId, locked, isPublic }: Room): string {
-  return `room=${code}&map=${mapId}${locked ? '&locked=1' : ''}${isPublic ? '&public=1' : ''}`;
+export function roomQuery({ code, mapId, mode, locked, isPublic }: Room): string {
+  const gun = mode === 'gun' ? '&mode=gun' : '';
+  return `room=${code}&map=${mapId}${gun}${locked ? '&locked=1' : ''}${isPublic ? '&public=1' : ''}`;
 }
 
 /** Reads `roomQuery` back. Without a valid room it is undefined. */
@@ -52,5 +60,6 @@ export function readRoom(query: { get(name: string): string | null }): Room | un
   if (!code || !CODE.test(code)) return undefined;
   const mapId = findMap(query.get('map') ?? '')?.id ?? ROOM.mapIds[0];
   const locked = query.get('locked') !== null;
-  return { code, mapId, locked, isPublic: !locked && query.get('public') !== null };
+  const mode = query.get('mode') === 'gun' ? 'gun' : 'simple';
+  return { code, mapId, mode, locked, isPublic: !locked && query.get('public') !== null };
 }

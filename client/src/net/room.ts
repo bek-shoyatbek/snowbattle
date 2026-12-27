@@ -1,4 +1,4 @@
-import { cleanName, readRoom, roomCode, roomQuery, type Room } from '@snowbattle/shared';
+import { cleanName, readRoom, roomCode, roomQuery, type Mode, type Room } from '@snowbattle/shared';
 
 const NAME_KEY = 'name';
 
@@ -24,9 +24,9 @@ export const savedPassword = () => (room && sessionStorage.getItem(room.code)) ?
 export const forgetPassword = () => room && sessionStorage.removeItem(room.code);
 
 /** Opens a new room on this map. The server starts it when the page connects. */
-export function openNewRoom(mapId: string, isPublic: boolean, password: string): void {
+export function openNewRoom(mapId: string, mode: Mode, isPublic: boolean, password: string): void {
   const code = roomCode(crypto.getRandomValues(new Uint8Array(8)));
-  openRoom({ code, mapId, locked: password !== '', isPublic }, password);
+  openRoom({ code, mapId, mode, locked: password !== '', isPublic }, password);
 }
 
 /** Loads the page again for `target`, which then connects with the password. */

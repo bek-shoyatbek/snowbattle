@@ -14,6 +14,8 @@ Early, but playable. Run around a snowy forest or a house in first person, throw
 
 To play with friends, make a room, with a password if you like, and send them its link. You can also join a public room from the main page, or make one.
 
+Rooms have two modes. Simple is a plain snowball fight. In gun mode your snowballs turn into rocks, fire and bombs as you hit more people.
+
 Play it at https://snowbattle.bekdev.uz.
 
 ## Run it

@@ -5,6 +5,7 @@ import {
   findMap,
   type GameMap,
   type InputStep,
+  type Mode,
   type PublicRoom,
   type ServerEvents,
   type ServerMessage,
@@ -46,10 +47,15 @@ export interface GameStatus {
   carried: number;
   reloading: boolean;
   hits: number;
+  /** Hits that count towards better snowballs in gun mode. */
+  upgradeHits: number;
+  burning: boolean;
   knockouts: number;
   /** Whole seconds until a knocked out player comes back, or 0. */
   backIn: number;
   playerId: string;
+  /** Until the server says which one it is, the one in the link. */
+  mode: Mode;
   match: ServerEvents['match'];
   /** For the main page, once the server has sent them. */
   rooms?: PublicRoom[];
@@ -64,9 +70,12 @@ export const INITIAL_STATUS: GameStatus = {
   carried: SNOWBALL.carried,
   reloading: false,
   hits: 0,
+  upgradeHits: 0,
+  burning: false,
   knockouts: 0,
   backIn: 0,
   playerId: '',
+  mode: room?.mode ?? 'simple',
   match: { secondsLeft: 0, over: false, scores: [] },
 };
 
@@ -121,8 +130,8 @@ export function startGame(
   };
 
   const showFight = (snapshot: ServerEvents['snapshot']) => {
-    const { carried, reloading, hits, knockouts, backIn } = snapshot;
-    const fight = { carried, reloading, hits, knockouts, backIn: Math.ceil(backIn) };
+    const { carried, reloading, hits, upgradeHits, burning, knockouts, backIn } = snapshot;
+    const fight = { carried, reloading, hits, upgradeHits, burning, knockouts, backIn: Math.ceil(backIn) };
     const key = JSON.stringify(fight);
     if (key === shownFight) return;
     shownFight = key;
@@ -144,7 +153,7 @@ export function startGame(
           out: false,
         };
         connection.send({ event: 'name', data: { name: playerName } });
-        onStatus({ connected: true, full: false, playerId: message.data.playerId });
+        onStatus({ connected: true, full: false, playerId: message.data.playerId, mode: message.data.mode });
         controls.yaw = message.data.yaw;
         controls.pitch = 0;
         winter.cover(map);

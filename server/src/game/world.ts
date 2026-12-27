@@ -1,18 +1,23 @@
 import {
   MATCH,
   SNOWBALL,
+  SNOWBALL_KINDS,
   STEP_SECONDS,
   bodyAt,
   flySnowball,
+  isClear,
+  levelFor,
   stepMovement,
   throwSnowball,
   type Box,
   type GameMap,
   type InputStep,
+  type Mode,
   type MoveInput,
   type MoveState,
   type ServerEvents,
   type Snowball,
+  type Splat,
   type Vec3,
 } from '@snowbattle/shared';
 
@@ -43,24 +48,40 @@ interface Player {
   /** Seconds until the player can throw again. */
   throwWait: number;
   hits: number;
+  /** Hits that count towards better snowballs. */
+  upgradeHits: number;
+  /** Hearts still to lose to fire. */
+  burns: number;
+  /** Seconds until the next of them. */
+  burnWait: number;
+  /** Who gets the points if the fire knocks this player out. */
+  burnedBy: string;
   points: number;
   knockouts: number;
   /** Seconds until a knocked out player comes back, or 0 while they play. */
   outFor: number;
 }
 
+interface ThrownSnowball extends Snowball {
+  owner: string;
+  level: number;
+}
+
 /** One running game: the players on a map, where they are, and their snowballs. */
 export class World {
   private readonly players = new Map<string, Player>();
-  private snowballs: (Snowball & { owner: string })[] = [];
+  private snowballs: ThrownSnowball[] = [];
   /** Where snowballs landed during the last `advance`. */
-  private splats: Vec3[] = [];
+  private splats: Splat[] = [];
   private nextSpawn = 0;
   /** Seconds until the match ends or, when it is over, until the next one. */
   private matchLeft: number = MATCH.seconds;
   private matchOver = false;
 
-  constructor(readonly map: GameMap) {
+  constructor(
+    readonly map: GameMap,
+    readonly mode: Mode = 'simple',
+  ) {
     if (map.spawns.length === 0) throw new Error(`Map "${map.id}" has no spawns`);
   }
 
@@ -77,6 +98,7 @@ export class World {
       budget: 0,
       silentFor: 0,
       ...freshFighter(),
+      upgradeHits: 0,
       points: 0,
       knockouts: 0,
     });
@@ -106,6 +128,7 @@ export class World {
     // Before the players, so a new snowball is seen in the hand at least once.
     this.moveSnowballs(seconds);
     for (const [id, player] of this.players) {
+      this.burn(player, seconds);
       if (player.outFor > 0) {
         this.sitOut(player, seconds);
         continue;
@@ -125,12 +148,13 @@ export class World {
     if (!self) return undefined;
     const others = [...this.players]
       .filter(([otherId, { outFor }]) => otherId !== id && outFor === 0)
-      .map(([otherId, { number, move, yaw, pitch }]) => ({
+      .map(([otherId, { number, move, yaw, pitch, burns }]) => ({
         id: otherId,
         number,
         position: move.position,
         yaw,
         pitch,
+        burning: burns > 0,
       }));
     return {
       time,
@@ -140,10 +164,12 @@ export class World {
       carried: self.carried,
       reloading: self.reloadFor > 0,
       hits: self.hits,
+      upgradeHits: self.upgradeHits,
+      burning: self.burns > 0,
       knockouts: self.knockouts,
       backIn: self.outFor,
       others,
-      snowballs: this.snowballs.map(({ position, velocity }) => ({ position, velocity })),
+      snowballs: this.snowballs.map(({ position, velocity, level }) => ({ position, velocity, level })),
       splats: this.splats,
     };
   }
@@ -182,7 +208,7 @@ export class World {
     this.matchOver = false;
     this.matchLeft = MATCH.seconds;
     for (const player of this.players.values()) {
-      Object.assign(player, freshFighter(), { points: 0, knockouts: 0 });
+      Object.assign(player, freshFighter(), { upgradeHits: 0, points: 0, knockouts: 0 });
     }
   }
 
@@ -223,7 +249,7 @@ export class World {
     }
     if (step?.throwing && player.throwWait === 0) {
       const ball = throwSnowball(player.move.position, player.yaw, player.pitch);
-      this.snowballs.push({ ...ball, owner: id });
+      this.snowballs.push({ ...ball, owner: id, level: levelFor(player.upgradeHits) });
       player.carried--;
       player.throwWait = SNOWBALL.throwSeconds;
     }
@@ -245,24 +271,58 @@ export class World {
       const targets = [...bodies].filter(([, id]) => id !== ball.owner).map(([body]) => body);
       const { hit, ...moved } = flySnowball(ball, seconds, [...this.map.solids, ...targets]);
       if (hit) {
-        this.splats.push(moved.position);
-        const victim = this.players.get(bodies.get(hit) ?? '');
-        if (victim) this.hit(victim, this.players.get(ball.owner));
+        this.splats.push({ ...moved.position, level: ball.level });
+        for (const body of targets) {
+          if (body === hit || this.isInBlast(body, moved.position, ball.level)) {
+            this.hit(this.players.get(bodies.get(body)!)!, ball);
+          }
+        }
       } else if (moved.position.y > LOWEST_Y) {
-        flying.push({ ...moved, owner: ball.owner });
+        flying.push({ ...ball, ...moved });
       }
     }
     this.snowballs = flying;
   }
 
-  /** `thrower` is missing if they left while the snowball was in the air. */
-  private hit(victim: Player, thrower: Player | undefined): void {
+  /** Whether a snowball that lands at `at` also hits this body from a distance. Walls and crates protect. */
+  private isInBlast({ min, max }: Box, at: Vec3, level: number): boolean {
+    const { blast } = SNOWBALL_KINDS[level]!;
+    const middle = { x: (min.x + max.x) / 2, y: (min.y + max.y) / 2, z: (min.z + max.z) / 2 };
+    const distance = Math.hypot(middle.x - at.x, middle.y - at.y, middle.z - at.z);
+    return distance <= blast && isClear(at, middle, this.map.solids);
+  }
+
+  private hit(victim: Player, { owner, level }: ThrownSnowball): void {
     // Between matches snowballs are harmless.
     if (this.matchOver || victim.outFor > 0) return;
-    victim.hits++;
-    if (thrower) thrower.points += MATCH.hitPoints;
+    // Missing if they left while the snowball was in the air.
+    const thrower = this.players.get(owner);
+    if (thrower) {
+      thrower.points += MATCH.hitPoints;
+      if (this.mode === 'gun') thrower.upgradeHits++;
+    }
+    const { hearts, burns } = SNOWBALL_KINDS[level]!;
+    if (burns > 0) Object.assign(victim, { burns, burnWait: SNOWBALL.burnSeconds, burnedBy: owner });
+    this.hurt(victim, hearts, thrower);
+  }
+
+  /** Takes a heart from a burning player whenever it is time. */
+  private burn(player: Player, seconds: number): void {
+    if (player.burns === 0) return;
+    player.burnWait -= seconds;
+    if (player.burnWait > 0) return;
+    player.burnWait += SNOWBALL.burnSeconds;
+    player.burns--;
+    if (!this.matchOver) this.hurt(player, 1, this.players.get(player.burnedBy));
+  }
+
+  private hurt(victim: Player, hearts: number, thrower: Player | undefined): void {
+    victim.hits = Math.min(victim.hits + hearts, SNOWBALL.hitsToKnockOut);
     if (victim.hits < SNOWBALL.hitsToKnockOut) return;
     victim.outFor = SNOWBALL.knockOutSeconds;
+    victim.burns = 0;
+    // A knockout costs one upgrade.
+    victim.upgradeHits = SNOWBALL_KINDS[Math.max(0, levelFor(victim.upgradeHits) - 1)]!.fromHits;
     if (!thrower) return;
     thrower.knockouts++;
     thrower.points += MATCH.knockOutPoints;
@@ -287,5 +347,5 @@ export class World {
 
 /** Unhurt and with a full set of snowballs. */
 function freshFighter() {
-  return { carried: SNOWBALL.carried, reloadFor: 0, throwWait: 0, hits: 0, outFor: 0 };
+  return { carried: SNOWBALL.carried, reloadFor: 0, throwWait: 0, hits: 0, burns: 0, burnWait: 0, burnedBy: '', outFor: 0 };
 }

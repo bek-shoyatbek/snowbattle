@@ -1,4 +1,5 @@
 import {
+  SNOWBALL_KINDS,
   STEP_SECONDS,
   findMap,
   stepMovement,
@@ -66,9 +67,11 @@ const snapshot = (change: Partial<ServerEvents['snapshot']> = {}): ServerEvents[
   carried: 5,
   reloading: false,
   hits: 0,
+  upgradeHits: 0,
+  burning: false,
   knockouts: 0,
   backIn: 0,
-  others: [{ id: 'other', number: 2, position: { x: 4, y: 0, z: 24 }, yaw: 0, pitch: 0 }],
+  others: [{ id: 'other', number: 2, position: { x: 4, y: 0, z: 24 }, yaw: 0, pitch: 0, burning: false }],
   snowballs: [],
   splats: [],
   ...change,
@@ -92,28 +95,47 @@ describe('BattleSounds', () => {
     const own = throwSnowball({ x: 0, y: 0, z: 24 }, 0, 0.3);
     const theirs = throwSnowball({ x: 4, y: 0, z: 24 }, 1, 0);
     const later = { ...own, velocity: { ...own.velocity, y: own.velocity.y - 0.3 } };
-    expect(hear(snapshot({ snowballs: [own] }), snapshot({ snowballs: [later, theirs] }))).toEqual([
+    expect(hear(snapshot({ snowballs: [{ ...own, level: 0 }] }), snapshot({ snowballs: [{ ...later, level: 0 }, { ...theirs, level: 0 }] }))).toEqual([
       ['throw'],
       ['throw*'],
     ]);
   });
 
   it('tells hits from misses', () => {
-    const onOther = { x: 3.6, y: 1, z: 24 };
-    const onSelf = { x: 0.4, y: 1, z: 24 };
-    expect(hear(snapshot({ splats: [{ x: 9, y: 0.1, z: 9 }] }))).toEqual([['splat*']]);
+    const onOther = { x: 3.6, y: 1, z: 24, level: 0 };
+    const onSelf = { x: 0.4, y: 1, z: 24, level: 0 };
+    expect(hear(snapshot({ splats: [{ x: 9, y: 0.1, z: 9, level: 0 }] }))).toEqual([['splat*']]);
     expect(hear(snapshot({ splats: [onOther] }))).toEqual([['hit*']]);
     expect(hear(snapshot({ splats: [onSelf], hits: 1 }))).toEqual([['hit*']]);
   });
 
   it('hears knockouts and players coming back', () => {
-    const splats = [{ x: 3.6, y: 1, z: 24 }];
+    const splats = [{ x: 3.6, y: 1, z: 24, level: 0 }];
     expect(hear(snapshot({ splats, others: [], knockouts: 1 }), snapshot({ knockouts: 1 }))).toEqual([
       ['knockout*', 'score'],
       ['respawn*'],
     ]);
-    const out = snapshot({ splats: [{ x: 0.4, y: 1, z: 24 }], hits: 3, backIn: 3 });
+    const out = snapshot({ splats: [{ x: 0.4, y: 1, z: 24, level: 0 }], hits: 3, backIn: 3 });
     expect(hear(out, snapshot())).toEqual([['knockout'], ['respawn']]);
+  });
+
+  it('hears fire, bombs and who they knock out, but not players who leave', () => {
+    const level = (id: string) => SNOWBALL_KINDS.findIndex((kind) => kind.id === id);
+    const [other] = snapshot().others;
+    const burning = snapshot({ others: [{ ...other!, burning: true }] });
+    expect(hear(burning, snapshot({ others: [] }))).toEqual([[], ['knockout*']]);
+    expect(hear(snapshot({ others: [] }))).toEqual([[]]);
+
+    const fire = snapshot({ splats: [{ x: 3.6, y: 1, z: 24, level: level('fire') }] });
+    expect(hear(fire)).toEqual([['fire*', 'hit*']]);
+    // Next to the other player, without touching them.
+    const bomb = snapshot({ splats: [{ x: 6, y: 0.1, z: 24, level: level('bomb') }], others: [] });
+    expect(hear(bomb)).toEqual([['boom*', 'splat*', 'knockout*']]);
+  });
+
+  it('hears an upgrade, but not losing one', () => {
+    const better = snapshot({ upgradeHits: SNOWBALL_KINDS[1]!.fromHits });
+    expect(hear(better, better, snapshot())).toEqual([['upgrade'], [], []]);
   });
 
   it('stops making snowballs when knocked out', () => {

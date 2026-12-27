@@ -1,4 +1,13 @@
-import { SNOWBALL, bodyAt, type GameMap, type ServerEvents, type Vec3 } from '@snowbattle/shared';
+import {
+  SNOWBALL,
+  SNOWBALL_KINDS,
+  bodyAt,
+  levelFor,
+  type GameMap,
+  type ServerEvents,
+  type Splat,
+  type Vec3,
+} from '@snowbattle/shared';
 import type { Play } from './speaker';
 import { Walker, type Footfall } from './walker';
 
@@ -6,6 +15,8 @@ type Snapshot = ServerEvents['snapshot'];
 
 /** Your own steps are quieter, so that you can hear others coming. */
 const OWN_STEP_VOLUME = 0.45;
+/** Rocks sound heavier than snow. */
+const ROCK_RATE = 0.7;
 
 /** Turns what happens in the game into sounds, by comparing each snapshot with the one before. */
 export class BattleSounds {
@@ -46,6 +57,8 @@ export class BattleSounds {
     if (isOut && previous.backIn === 0) this.play('knockout');
     if (!isOut && previous.backIn > 0) this.play('respawn');
     if (next.knockouts > previous.knockouts) this.play('score');
+    if (levelFor(next.upgradeHits) > levelFor(previous.upgradeHits)) this.play('upgrade');
+    if (previous.burning && !isOut && next.hits > previous.hits) this.play('fire', { volume: 0.6 });
   }
 
   private hearThrows({ self, others, snowballs }: Snapshot): void {
@@ -62,15 +75,24 @@ export class BattleSounds {
   private hearSplats(previous: Snapshot, next: Snapshot): void {
     const isHit = next.hits > previous.hits;
     for (const splat of next.splats) {
+      const { id } = kindOf(splat);
+      const rate = id === 'rock' ? ROCK_RATE : 1;
+      if (id === 'fire') this.play('fire', { at: splat });
+      if (id === 'bomb') this.play('boom', { at: splat });
       // The server moves snowballs before players, so they hit where players were.
       if (isHit && touches(previous.self.position, splat)) {
         // The knockout sound already starts with a hit.
-        if (next.backIn === 0) this.play('hit', { at: this.asSeen(splat, previous.self.position) });
+        if (next.backIn === 0) this.play('hit', { at: this.asSeen(splat, previous.self.position), rate });
         continue;
       }
       const victim = previous.others.find(({ position }) => touches(position, splat));
-      const isOut = victim && !next.others.some(({ id }) => id === victim.id);
-      this.play(isOut ? 'knockout' : victim ? 'hit' : 'splat', { at: splat });
+      if (victim && !isIn(next, victim.id)) continue;
+      this.play(victim ? 'hit' : 'splat', { at: splat, rate });
+    }
+    for (const { id, position, burning } of previous.others) {
+      if (isIn(next, id)) continue;
+      // Players also disappear when they leave the game, which is silent.
+      if (burning || next.splats.some((splat) => reaches(position, splat))) this.play('knockout', { at: position });
     }
   }
 
@@ -108,6 +130,15 @@ export class BattleSounds {
 }
 
 const distance = (a: Vec3, b: Vec3) => Math.hypot(a.x - b.x, a.z - b.z);
+
+/** An older server sends no level, as a deploy puts the page online first. */
+const kindOf = ({ level }: Splat) => SNOWBALL_KINDS[level] ?? SNOWBALL_KINDS[0]!;
+
+const isIn = ({ others }: Snapshot, id: string) => others.some((other) => other.id === id);
+
+/** Like `touches`, but bombs also reach players around them. */
+const reaches = (feet: Vec3, splat: Splat) =>
+  touches(feet, splat) || distance(feet, splat) <= kindOf(splat).blast;
 
 /** Whether a snowball that landed here hit the player whose feet are at `feet`. */
 function touches(feet: Vec3, splat: Vec3): boolean {

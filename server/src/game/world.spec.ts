@@ -1,4 +1,4 @@
-import { MATCH, PLAYER, SNOWBALL, STEP_SECONDS, box, type GameMap, type InputStep } from '@snowbattle/shared';
+import { MATCH, PLAYER, SNOWBALL, SNOWBALL_KINDS, STEP_SECONDS, box, type GameMap, type InputStep, type Mode } from '@snowbattle/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { World } from './world.js';
 
@@ -97,17 +97,18 @@ describe('World snowballs', () => {
   const see = (id: string) => world.snapshotFor(id, 0)!;
 
   /** Player a stands at the origin, 6 m from b and looking at them. */
-  const beforeMatch = () => {
+  const beforeMatch = (mode: Mode = 'simple', solids = MAP.solids) => {
     const spawns = [
       { position: { x: 0, y: 0, z: 0 }, yaw: 0 },
       { position: { x: 0, y: 0, z: -6 }, yaw: 0 },
+      { position: { x: 1.5, y: 0, z: -6 }, yaw: 0 },
     ];
-    world = new World({ ...MAP, spawns });
+    world = new World({ ...MAP, solids, spawns }, mode);
     world.addPlayer('a');
     world.addPlayer('b');
     seq = 0;
   };
-  beforeEach(beforeMatch);
+  beforeEach(() => beforeMatch());
 
   /** Lets player a do the same thing for a while. Returns how many snowballs landed. */
   function play(seconds: number, input: Partial<InputStep>): number {
@@ -219,5 +220,78 @@ describe('World snowballs', () => {
     world.removePlayer('a');
     for (let i = 0; i < 60; i++) world.advance(STEP_SECONDS);
     expect(see('b').hits).toBe(1);
+  });
+
+  describe('in gun mode', () => {
+    /** Starts over with player a about to throw this kind. */
+    const startWith = (kind: string, solids = MAP.solids) => {
+      beforeMatch('gun', solids);
+      const { fromHits } = SNOWBALL_KINDS.find(({ id }) => id === kind)!;
+      world['players'].get('a')!.upgradeHits = fromHits;
+    };
+    /** One snowball from player a. It lands well before a burning player loses the next heart. */
+    const throwOne = () => {
+      play(0.05, { throwing: true });
+      const { level } = see('b').snowballs[0]!;
+      play(0.5, {});
+      return SNOWBALL_KINDS[level]!.id;
+    };
+
+    it('upgrades after enough hits, and never in simple mode', () => {
+      throwOne();
+      expect(see('a').upgradeHits).toBe(0);
+
+      startWith('snowball');
+      const hitsToRock = SNOWBALL_KINDS[1]!.fromHits;
+      world['players'].get('a')!.upgradeHits = hitsToRock - 1;
+      expect(throwOne()).toBe('snowball');
+      expect(see('a').upgradeHits).toBe(hitsToRock);
+      expect(throwOne()).toBe('rock');
+      // One heart for the snow and two for the rock.
+      expect(see('b').hits).toBe(3);
+    });
+
+    it('burns whoever is hit by fire until they are out, with the points for the thrower', () => {
+      startWith('fire');
+      expect(throwOne()).toBe('fire');
+      expect(see('b')).toMatchObject({ hits: 1, burning: true });
+      expect(see('a').others).toMatchObject([{ burning: true }]);
+      play(SNOWBALL.burnSeconds, {});
+      expect(see('b')).toMatchObject({ hits: 2, burning: true, backIn: 0 });
+      play(SNOWBALL.burnSeconds, {});
+      expect(see('b')).toMatchObject({ hits: 3, burning: false });
+      expect(world.match().scores[0]).toMatchObject({
+        id: 'a',
+        points: MATCH.hitPoints + MATCH.knockOutPoints,
+        knockouts: 1,
+      });
+      play(SNOWBALL.knockOutSeconds + SNOWBALL.burnSeconds, {});
+      expect(see('b')).toMatchObject({ hits: 0, burning: false });
+    });
+
+    it('hits everyone near a bomb, except the thrower and those behind a wall', () => {
+      startWith('bomb');
+      world.addPlayer('c');
+      expect(throwOne()).toBe('bomb');
+      expect([see('a').hits, see('b').hits, see('c').hits]).toEqual([0, 2, 2]);
+
+      startWith('bomb', [...MAP.solids, box(0.75, 0, -6, 0.1, 4, 4)]);
+      world.addPlayer('c');
+      throwOne();
+      expect([see('a').hits, see('b').hits, see('c').hits]).toEqual([0, 2, 0]);
+    });
+
+    it('takes one upgrade for a knockout and all of them for a new match', () => {
+      startWith('fire');
+      for (let i = 1; i < 1.2 / STEP_SECONDS; i++) {
+        world.receive('b', [{ ...STILL, seq: i, yaw: Math.PI, throwing: true }]);
+        world.advance(STEP_SECONDS);
+      }
+      expect(see('a')).toMatchObject({ hits: 3, upgradeHits: SNOWBALL_KINDS[1]!.fromHits });
+
+      world.advance(MATCH.seconds);
+      world.advance(MATCH.breakSeconds);
+      expect(see('a').upgradeHits).toBe(0);
+    });
   });
 });
