@@ -36,6 +36,7 @@ const ICONS = {
   minus: '<path d="M4 12h16"/>',
   plus: '<path d="M12 4v16M4 12h16"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
+  delete: '<path d="M4 6.5h16M9.5 6V3.5h5V6M6 6.5L7 21h10l1-14.5M10 10.5v6.5M14 10.5v6.5"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   turn: '<rect x="3" y="3" width="10" height="16" rx="2"/><path d="M16 6c3.5 1 5 4 4 8M17 12l3 3 2.5-3.5"/>',
   dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><g stroke-width="3"><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01"/></g>',

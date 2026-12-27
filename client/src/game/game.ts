@@ -42,6 +42,10 @@ export interface GameStatus {
   full: boolean;
   /** Set while the room waits for its password, or for a right one. */
   locked?: 'asked' | 'wrong';
+  /** True for whoever made the room, and may delete it. */
+  creator: boolean;
+  /** True once the room is deleted. The game stops trying to get in. */
+  closed: boolean;
   online: number;
   /** Round trip time in milliseconds, or null before the first answer. */
   latency: number | null;
@@ -75,6 +79,8 @@ export interface LobbyStatus extends Omit<ServerEvents['lobby'], 'startsIn'> {
 export const INITIAL_STATUS: GameStatus = {
   connected: false,
   full: false,
+  creator: false,
+  closed: false,
   online: 0,
   latency: null,
   playing: false,
@@ -97,6 +103,8 @@ export interface Game {
   startMatch(seconds: number | null): void;
   /** How many bots play and how good they are. Only works for the manager. */
   setBots(count: number, level: BotLevel): void;
+  /** Deletes the room and opens the main page. Only works for the creator. */
+  closeRoom(): void;
   /** Stops the game and cleans up. */
   stop(): void;
 }
@@ -142,6 +150,8 @@ export function startGame(
   let unsent: InputStep[] = [];
   /** The fight as last told to `onStatus`, which only wants changes. */
   let shownFight = '';
+  /** True once this player asked to delete the room, so they don't need to be told. */
+  let closing = false;
 
   const leavePlace = () => {
     endSession();
@@ -228,6 +238,18 @@ export function startGame(
       case 'full':
         onStatus({ full: true });
         break;
+      case 'creator':
+        onStatus({ creator: true });
+        break;
+      case 'closed':
+        connection.close();
+        if (closing) {
+          window.location.assign('/');
+          break;
+        }
+        leavePlace();
+        onStatus({ connected: false, closed: true, locked: undefined, lobby: undefined });
+        break;
       case 'online':
         onStatus({ online: message.data.count });
         break;
@@ -269,7 +291,7 @@ export function startGame(
     onMessage: receive,
     onClose() {
       leavePlace();
-      onStatus({ connected: false, online: 0, latency: null, lobby: undefined, rooms: undefined });
+      onStatus({ connected: false, creator: false, online: 0, latency: null, lobby: undefined, rooms: undefined });
     },
   });
   const pingTimer = window.setInterval(() => {
@@ -331,6 +353,10 @@ export function startGame(
     sendCharacter,
     startMatch: (seconds) => connection.send({ event: 'start', data: { seconds } }),
     setBots: (count, level) => connection.send({ event: 'bots', data: { count, level } }),
+    closeRoom() {
+      closing = true;
+      connection.send({ event: 'close', data: {} });
+    },
     stop,
   };
 }

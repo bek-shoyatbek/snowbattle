@@ -97,6 +97,8 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - Without a room in the address, the main page lists the public rooms and makes new ones, in front of a map nobody plays on. The server's `Lobby` keeps such connections and sends them `rooms` at every change.
 - "New room" opens a dialog with one `Choice` each for the map, the mode and who can join. Its lists come from `ROOM.mapIds` and `ROOM.modes`, so a new map only needs an icon with its id in `Icon.tsx`.
 - Players type a name before anything else, and the browser remembers it (`client/src/net/room.ts`). On the main page they change it together with their character. There are no accounts or passwords for players, and two can have the same name. The client sends `name` after every `welcome`, and `cleanName` in `shared` makes it safe to show on both sides.
+- The creator, and nobody else, can delete the room with the bin button in the lobby and in the menu, also when it is public. The right doesn't move on with the manager role. The server sends `creator` to them alone, and checks `close` itself.
+- `close()` in `game-room.ts` is the one way to delete a room. Everyone in it sees "Room closed", and the link answers `closed` for 24 hours, so that nobody brings the room back by opening it.
 - Players leave with "Exit" in the menu. The exit button shown while playing, or Esc on computers, only opens that menu, so nobody leaves by accident.
 - `ROOM` has the player limit and the maps that the main page offers. Every map there needs a spawn for each player.
 - When a room is full it sends `full` and disconnects, and the client keeps trying until there is a place.
@@ -173,7 +175,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 ## Suggested defaults (not confirmed, change freely)
 
 - After the forest and the house come a snow castle and a ski village.
-- When the manager leaves, the one who is there longest takes over, and the creator gets the role back on return. Timers are 10, 30 and 60 seconds. One player can start alone, others can join a running match, and every match ends in the lobby. Public rooms work the same.
+- When the manager leaves, the one who is there longest takes over, and the creator gets the role back on return. Only the creator can delete the room. Timers are 10, 30 and 60 seconds. One player can start alone, others can join a running match, and every match ends in the lobby. Public rooms work the same.
 - Three hits knock a player out for 3 seconds. Making 5 new snowballs takes 2 seconds, and starts with R or when they run out.
 - A room has up to 8 players, and whoever makes it picks the map. Rooms are private unless their maker chooses public.
 - In gun mode a rock comes after 3 hits (takes 2 hearts), fire after 6 (takes 1, then burns 2 more in 2 seconds) and a bomb after 10 (takes 2 from everyone within 3 m). A knockout costs one upgrade, and a new match starts everyone from plain snowballs.

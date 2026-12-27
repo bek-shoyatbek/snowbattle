@@ -30,6 +30,8 @@ export interface ClientEvents {
   start: { seconds: number | null };
   /** Only from the manager, before a match. How many bots play, see `ROOM.maxBots`, and how good they are. */
   bots: { count: number; level: BotLevel };
+  /** Only from the creator. Deletes the room. */
+  close: Record<string, never>;
   /** What the player did, one entry per movement step, oldest first. */
   input: { steps: InputStep[] };
 }
@@ -74,6 +76,10 @@ export interface ServerEvents {
   locked: { wrong: boolean };
   /** Sent instead of `welcome` when the room has no place left. The server then disconnects. */
   full: Record<string, never>;
+  /** Tells the creator, and nobody else, that the room is theirs to delete. Sent after their `name`. */
+  creator: Record<string, never>;
+  /** The room was deleted. The server then disconnects. Also sent instead of `welcome` to whoever comes later. */
+  closed: Record<string, never>;
   /** Sent to everyone in the same game when one of them connects or disconnects. */
   online: { count: number };
   /** Answers a `ping`. */

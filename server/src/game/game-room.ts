@@ -26,7 +26,10 @@ const UPDATES_PER_SECOND = 30;
  */
 const SILENT_MS = { match: 20_000, lobby: 75_000 };
 const CHECK_EVERY_MS = { match: 10_000, lobby: 30_000 };
-/** How long an empty room remembers its password and its creator. After this, the first player to return sets them again. */
+/**
+ * How long an empty room remembers its password and its creator. After this, the first player to
+ * return sets them again. A deleted room stays closed for as long.
+ */
 const KEEP_ROOM_MS = 24 * 60 * 60 * 1000;
 
 /** What a room keeps in storage, so that it survives sleep and restarts. Decided by the first player and their link. */
@@ -63,6 +66,8 @@ type Attached = { player: Player } | { asked: Room };
  */
 export class GameRoom extends DurableObject<Env> {
   private kept?: Kept;
+  /** True once the room is deleted. Without this, the next one to open the link would bring it back. */
+  private closed: boolean;
   /** The running match. In the lobby there is none. */
   private world?: World;
   /** In the order they came. */
@@ -84,8 +89,9 @@ export class GameRoom extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.kept = ctx.storage.kv.get<Kept>('kept');
+    this.closed = ctx.storage.kv.get<boolean>('closed') ?? false;
     const players: [WebSocket, Player][] = [];
-    for (const socket of ctx.getWebSockets()) {
+    for (const socket of this.closed ? [] : ctx.getWebSockets()) {
       const attached = socket.deserializeAttachment() as Attached;
       if ('player' in attached) players.push([socket, attached.player]);
       else this.asked.set(socket, attached.asked);
@@ -100,10 +106,10 @@ export class GameRoom extends DurableObject<Env> {
     const room = readRoom(new URL(request.url).searchParams);
     if (!room) return new Response('Not found', { status: 404 });
     const { 0: client, 1: socket } = new WebSocketPair();
-    if (this.isFull()) {
+    if (this.closed || this.isFull()) {
       // Not with acceptWebSocket, because then a close this early never reaches the player.
       socket.accept();
-      turnAway(socket);
+      turnAway(socket, this.closed ? 'closed' : 'full');
       return new Response(null, { status: 101, webSocket: client });
     }
     this.ctx.acceptWebSocket(socket);
@@ -147,6 +153,9 @@ export class GameRoom extends DurableObject<Env> {
         this.broadcastLobby();
         break;
       }
+      case 'close':
+        if (player && this.isCreator(player)) this.close();
+        break;
       case 'character': {
         const dressed = parseCharacter(message.data);
         if (player && dressed) this.dress(socket, player, dressed.character);
@@ -176,6 +185,7 @@ export class GameRoom extends DurableObject<Env> {
       // Without a time, a restart cut everyone off, and they are about to come back.
       if (this.kept && Date.now() < (this.kept.forgetAt ?? Infinity)) return this.waitEmpty();
       this.kept = undefined;
+      this.closed = false;
       await this.ctx.storage.deleteAll();
       return;
     }
@@ -187,6 +197,22 @@ export class GameRoom extends DurableObject<Env> {
     this.setAlarm();
   }
 
+  /** Deletes the room and sends everyone away. Whoever calls this checks first that they may. */
+  close(): void {
+    const sockets = [...this.players.keys(), ...this.asked.keys()];
+    this.players.clear();
+    this.asked.clear();
+    this.heard.clear();
+    this.endMatch();
+    if (this.kept) this.report();
+    this.kept = undefined;
+    this.closed = true;
+    this.ctx.storage.kv.delete('kept');
+    this.ctx.storage.kv.put('closed', true);
+    void this.ctx.storage.setAlarm(Date.now() + KEEP_ROOM_MS);
+    for (const socket of sockets) turnAway(socket, 'closed');
+  }
+
   private enter(socket: WebSocket, { mapId, mode, isPublic }: Room, password: string): void {
     if (!this.kept) this.keep({ password, mapId, mode, isPublic });
     const kept = this.kept!;
@@ -196,7 +222,7 @@ export class GameRoom extends DurableObject<Env> {
     }
     // It can fill up while someone types the password.
     if (this.isFull()) {
-      turnAway(socket);
+      turnAway(socket, 'full');
       return;
     }
 
@@ -255,6 +281,7 @@ export class GameRoom extends DurableObject<Env> {
     attach(socket, { player });
     const [first] = this.players.values();
     if (!this.kept!.creator && player === first) this.keep({ ...this.kept!, creator: key });
+    if (this.isCreator(player)) send(socket, { event: 'creator', data: {} });
     this.world?.rename(player.id, name);
     if (!this.world) this.broadcastLobby();
   }
@@ -277,7 +304,11 @@ export class GameRoom extends DurableObject<Env> {
    */
   private manager(): Player {
     const players = [...this.players.values()];
-    return players.findLast(({ key }) => key !== undefined && key === this.kept!.creator) ?? players[0]!;
+    return players.findLast((player) => this.isCreator(player)) ?? players[0]!;
+  }
+
+  private isCreator({ key }: Player): boolean {
+    return key !== undefined && key === this.kept!.creator;
   }
 
   private startIn(seconds: number | null): void {
@@ -438,8 +469,8 @@ function attach(socket: WebSocket, attached: Attached): void {
   socket.serializeAttachment(attached);
 }
 
-function turnAway(socket: WebSocket): void {
-  send(socket, { event: 'full', data: {} });
+function turnAway(socket: WebSocket, event: 'full' | 'closed'): void {
+  send(socket, { event, data: {} });
   socket.close();
 }
 

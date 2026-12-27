@@ -330,6 +330,47 @@ describe('rooms', () => {
     expect(await managerSeenBy(early, 2)).toBe('Host');
   });
 
+  it('lets only the creator delete the room, which sends everyone away for good', async () => {
+    const closed = { event: 'closed', data: {} };
+    const listed = (count: number) => ({
+      event: 'rooms',
+      data: { rooms: count ? [expect.objectContaining({ code, players: count })] : [] },
+    });
+    url = roomUrl(code, 'forest', false, true);
+    const visitor = new TestPlayer(server);
+    const host = await enter('Host');
+    const guest = await enter('Guest');
+    await visitor.waitFor(listed(2));
+    await host.waitFor({ event: 'creator', data: {} });
+    host.start();
+    await guest.waitFor(started);
+    // The right does not move on with the manager role.
+    host.socket.close();
+    await guest.waitFor({ event: 'online', data: { count: 1 } });
+    guest.send({ event: 'close', data: {} });
+    guest.send({ event: 'ping', data: {} });
+    await guest.waitFor({ event: 'pong', data: {} });
+    expect(guest.received.map(({ event }) => event)).not.toContain('creator');
+    expect(guest.received).not.toContainEqual(closed);
+
+    const back = new TestPlayer(url);
+    await back.waitFor(started);
+    back.send({ event: 'name', data: { name: 'Host', key: 'Host' } });
+    await back.waitFor({ event: 'creator', data: {} });
+    visitor.received.length = 0;
+    back.send({ event: 'close', data: {} });
+    for (const player of [back, guest]) {
+      await player.waitFor(closed);
+      await expect.poll(() => player.socket.readyState).toBe(WebSocket.CLOSED);
+    }
+    await visitor.waitFor(listed(0));
+
+    const late = new TestPlayer(url);
+    await late.waitFor(closed);
+    await expect.poll(() => late.socket.readyState).toBe(WebSocket.CLOSED);
+    expect(late.received).toEqual([closed]);
+  });
+
   it('adds bots for the manager only, and they make room for people', async () => {
     const host = await enter('Host');
     const guest = await enter('Guest');

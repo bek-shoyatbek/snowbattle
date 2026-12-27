@@ -239,12 +239,51 @@ export function Spinner() {
 }
 
 /** Leaves the room. While playing, the exit button opens the menu with this one, so nobody leaves by accident. */
-function ExitButton() {
+export function ExitButton() {
   return (
     <a className="button leave" href="/">
       <Icon name="leave" />
       Exit
     </a>
+  );
+}
+
+/** For the creator. Asks first, because it sends everyone away. */
+export function DeleteRoom({ onDelete }: { onDelete(): void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  return (
+    <>
+      <button
+        type="button"
+        className="light"
+        aria-label="Delete this room"
+        title="Delete this room"
+        onClick={() => dialog.current!.showModal()}
+      >
+        <Icon name="delete" />
+      </button>
+      <dialog ref={dialog} aria-labelledby="delete-room">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            dialog.current!.close();
+            onDelete();
+          }}
+        >
+          {/* Takes the focus first, so that Enter doesn't delete by accident. */}
+          <h2 id="delete-room" tabIndex={-1}>
+            Delete room?
+          </h2>
+          <button type="submit" className="play">
+            <Icon name="delete" />
+            Delete
+          </button>
+          <button type="button" className="light close" aria-label="Close" onClick={() => dialog.current!.close()}>
+            <Icon name="close" />
+          </button>
+        </form>
+      </dialog>
+    </>
   );
 }
 

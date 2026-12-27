@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { CharacterPicker } from './CharacterPicker';
 import { Icon, type IconName } from './Icon';
 import { Lobby } from './Lobby';
-import { Invite, LogIn, NewRoom, PasswordForm, Players, PublicRooms, Spinner } from './RoomMenu';
+import { DeleteRoom, ExitButton, Invite, LogIn, NewRoom, PasswordForm, Players, PublicRooms, Spinner } from './RoomMenu';
 import { MatchResult, Scoreboard } from './Scoreboard';
 import { INITIAL_STATUS, startGame, type Game } from './game/game';
 import { isTouchDevice } from './game/touch';
@@ -35,7 +35,7 @@ export function App() {
     return game.current.stop;
   }, []);
 
-  const { connected, full, locked, online, latency, playing } = status;
+  const { connected, full, locked, creator, closed, online, latency, playing } = status;
   const { carried, reloading, hits, upgradeHits, burning, knockouts, backIn, match, mode, playerId, lobby } = status;
   const inMatch = connected && !lobby;
   const players = connected ? (lobby?.players ?? match.scores) : [];
@@ -45,6 +45,12 @@ export function App() {
       <Icon name="coat" />
       <Icon name="edit" />
     </button>
+  );
+  const roomButtons = (
+    <>
+      {characterButton}
+      {creator && <DeleteRoom onDelete={() => game.current!.closeRoom()} />}
+    </>
   );
   return (
     <>
@@ -139,10 +145,22 @@ export function App() {
           onStart={(seconds) => game.current!.startMatch(seconds)}
           onBots={(count, level) => game.current!.setBots(count, level)}
         >
-          {characterButton}
+          {roomButtons}
         </Lobby>
       )}
-      {room && !lobby && !playing && !locked && (
+      {closed && (
+        <div className="overlay blocking" role="status">
+          <h1>Snowbattle</h1>
+          <p className="with-icon">
+            <Icon name="delete" />
+            Room closed
+          </p>
+          <div className="room-menu">
+            <ExitButton />
+          </div>
+        </div>
+      )}
+      {room && !lobby && !playing && !locked && !closed && (
         <div className="overlay">
           <h1>Snowbattle</h1>
           {/* A tap or click anywhere starts the game. The button is for seeing that, and for keyboards. */}
@@ -179,7 +197,7 @@ export function App() {
             </div>
           )}
           <Invite room={room} mode={mode} online={online} full={full}>
-            {characterButton}
+            {roomButtons}
           </Invite>
         </div>
       )}
