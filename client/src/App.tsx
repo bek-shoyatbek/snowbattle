@@ -7,7 +7,7 @@ import { Invite, LogIn, NewRoom, PasswordForm, Players, PublicRooms, Spinner } f
 import { MatchResult, Scoreboard } from './Scoreboard';
 import { INITIAL_STATUS, startGame, type Game } from './game/game';
 import { isTouchDevice } from './game/touch';
-import { playerName, room, saveCharacter, savedCharacter } from './net/room';
+import { logIn, playerName, room, saveCharacter, savedCharacter } from './net/room';
 
 /** What the keys do, on computers. */
 const KEYS: { keys: string[]; icon: IconName; label: string }[] = [
@@ -22,7 +22,6 @@ const KEYS: { keys: string[]; icon: IconName; label: string }[] = [
 export function App() {
   const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState(INITIAL_STATUS);
-  const [loggingIn, setLoggingIn] = useState(!playerName);
   const [dressing, setDressing] = useState(false);
   const game = useRef<Game>(undefined);
 
@@ -100,31 +99,29 @@ export function App() {
         </div>
       )}
       {playing && !match.over && backIn === 0 && <div className="crosshair" />}
-      {loggingIn && (
+      {!playerName && (
         <div className="overlay blocking">
           <h1>Snowbattle</h1>
           <LogIn />
         </div>
       )}
-      {!room && !loggingIn && (
+      {!room && playerName && (
         <div className="overlay blocking">
           <h1>Snowbattle</h1>
           <div className="room-menu">
-            <div className="row">
-              <button
-                type="button"
-                className="light"
-                aria-label={`Change your name, ${playerName}`}
-                onClick={() => setLoggingIn(true)}
-              >
-                {playerName}
-                <Icon name="edit" />
-              </button>
-              {characterButton}
-            </div>
+            <button
+              type="button"
+              className="light"
+              aria-label={`${playerName}, change your name and character`}
+              onClick={() => setDressing(true)}
+            >
+              <Icon name="coat" />
+              {playerName}
+              <Icon name="edit" />
+            </button>
           </div>
-          <PublicRooms rooms={status.rooms} />
           <NewRoom />
+          <PublicRooms rooms={status.rooms} />
         </div>
       )}
       {room && locked && (
@@ -190,8 +187,11 @@ export function App() {
           <CharacterPicker
             character={self?.character ?? savedCharacter()}
             takenCoats={players.filter((player) => player !== self).map(({ character }) => character.coat)}
-            onDone={(character) => {
+            // A new name loads the page again, which would throw a player out of a match.
+            name={room ? undefined : playerName}
+            onDone={(character, name) => {
               saveCharacter(character);
+              if (name && name !== playerName) logIn(name);
               game.current!.sendCharacter();
               setDressing(false);
             }}

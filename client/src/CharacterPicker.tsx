@@ -1,6 +1,7 @@
-import { LOOKS, type Character } from '@snowbattle/shared';
+import { LOOKS, cleanName, type Character } from '@snowbattle/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Icon, type IconName } from './Icon';
+import { NameField } from './RoomMenu';
 import { startPreview, type CharacterPreview } from './game/character-preview';
 
 const HATS: Record<(typeof LOOKS.hat)[number], { icon: IconName; name: string }> = {
@@ -14,12 +15,15 @@ interface Props {
   character: Character;
   /** Coats that others in the room wear. */
   takenCoats: number[];
-  onDone(character: Character): void;
+  /** Can be changed here too when given. */
+  name?: string;
+  onDone(character: Character, name?: string): void;
 }
 
 /** Shows the player's character and lets them change it. */
-export function CharacterPicker({ character: before, takenCoats, onDone }: Props) {
+export function CharacterPicker({ character: before, takenCoats, name: nameBefore, onDone }: Props) {
   const [character, setCharacter] = useState(before);
+  const [name, setName] = useState(nameBefore);
   const container = useRef<HTMLDivElement>(null);
   const preview = useRef<CharacterPreview>(undefined);
 
@@ -35,11 +39,16 @@ export function CharacterPicker({ character: before, takenCoats, onDone }: Props
       className="room-menu character"
       onSubmit={(event) => {
         event.preventDefault();
-        onDone(character);
+        onDone(character, name && cleanName(name));
       }}
     >
       <div className="preview" ref={container} role="img" aria-label="Your character" />
       <div className="looks">
+        {name !== undefined && (
+          <div className="row">
+            <NameField value={name} onChange={(event) => setName(event.target.value)} />
+          </div>
+        )}
         <Colors label="Coat" icon="coat" colors={LOOKS.coat} picked={character.coat} taken={takenCoats} onPick={(coat) => pick({ coat })} />
         <Colors label="Hat and scarf" icon="scarf" colors={LOOKS.hatColor} picked={character.hatColor} onPick={(hatColor) => pick({ hatColor })} />
         <Colors label="Skin" icon="face" colors={LOOKS.skin} picked={character.skin} onPick={(skin) => pick({ skin })} />

@@ -2,7 +2,7 @@ import { MAX_NAME_LENGTH, ROOM, cleanName, findMap, type Mode, type PublicRoom, 
 import { useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Icon, isIcon, type IconName } from './Icon';
 import { isTouchDevice } from './game/touch';
-import { logIn, openNewRoom, openRoom, playerName, roomLink, savedPassword } from './net/room';
+import { logIn, openNewRoom, openRoom, roomLink, savedPassword } from './net/room';
 
 const MODES: Record<Mode, { icon: IconName; name: string }> = {
   simple: { icon: 'snowball', name: 'Simple' },
@@ -11,7 +11,7 @@ const MODES: Record<Mode, { icon: IconName; name: string }> = {
 
 /** Asks what to call the player. There are no accounts, so this is all there is to logging in. */
 export function LogIn() {
-  const [name, setName] = useState(playerName);
+  const [name, setName] = useState('');
   return (
     <form
       className="room-menu"
@@ -21,22 +21,26 @@ export function LogIn() {
       }}
     >
       <div className="row">
-        <input
-          autoFocus
-          placeholder="Your name"
-          aria-label="Your name"
-          autoComplete="nickname"
-          spellCheck={false}
-          maxLength={MAX_NAME_LENGTH}
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-        />
+        <NameField autoFocus value={name} onChange={(event) => setName(event.target.value)} />
         <button type="submit">
           <Icon name="join" />
           Log in
         </button>
       </div>
     </form>
+  );
+}
+
+export function NameField(props: InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <input
+      {...props}
+      placeholder="Your name"
+      aria-label="Your name"
+      autoComplete="nickname"
+      spellCheck={false}
+      maxLength={MAX_NAME_LENGTH}
+    />
   );
 }
 
@@ -68,57 +72,108 @@ export function PublicRooms({ rooms }: { rooms: PublicRoom[] | undefined }) {
   );
 }
 
-/** Makes a room and opens it. */
+/** Who gets into a new room. */
+const ACCESS = {
+  private: { icon: 'lock', name: 'Private' },
+  password: { icon: 'key', name: 'Password' },
+  public: { icon: 'globe', name: 'Public' },
+} satisfies Record<string, { icon: IconName; name: string }>;
+
+/** The button that makes a room, after asking what kind of room in a dialog. */
 export function NewRoom() {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [mapId, setMapId] = useState<string>(ROOM.mapIds[0]);
   const [mode, setMode] = useState<Mode>('simple');
-  const [isPublic, setPublic] = useState(false);
+  const [access, setAccess] = useState<keyof typeof ACCESS>('private');
   const [password, setPassword] = useState('');
   return (
-    <section className="room-menu">
-      <h2>New room</h2>
-      <div className="row">
-        {ROOM.modes.map((id) => (
-          <label className="button" key={id}>
-            <input type="radio" name="mode" checked={mode === id} onChange={() => setMode(id)} />
-            <Icon name={MODES[id].icon} />
-            {MODES[id].name}
-          </label>
-        ))}
-      </div>
-      <div className="row">
-        <label className="button">
-          <input type="radio" name="who" checked={!isPublic} onChange={() => setPublic(false)} />
-          <Icon name="lock" />
-          Private
-        </label>
-        <label className="button">
-          <input type="radio" name="who" checked={isPublic} onChange={() => setPublic(true)} />
-          <Icon name="globe" />
-          Public
-        </label>
-      </div>
-      {!isPublic && (
-        <div className="row">
-          <PasswordField
-            placeholder="Password (optional)"
-            value={password}
-            onChange={(event) => setPassword(event.target.value)}
+    <div className="room-menu">
+      <button type="button" className="play" onClick={() => dialog.current!.showModal()}>
+        <Icon name="plus" />
+        New room
+      </button>
+      <dialog ref={dialog} aria-labelledby="new-room">
+        <form
+          onSubmit={(event) => {
+            event.preventDefault();
+            openNewRoom(mapId, mode, access === 'public', access === 'password' ? password.trim() : '');
+          }}
+        >
+          {/* Takes the focus first. iPhones would open the list of maps if that had it. */}
+          <h2 id="new-room" tabIndex={-1}>
+            New room
+          </h2>
+          <Choice
+            label="Map"
+            icon={isIcon(mapId) ? mapId : 'globe'}
+            value={mapId}
+            options={ROOM.mapIds}
+            nameOf={(id) => findMap(id)!.name}
+            onChange={setMapId}
           />
-        </div>
-      )}
-      <div className="row maps">
-        {ROOM.mapIds.map((id) => (
-          <button
-            type="button"
-            key={id}
-            aria-label={`Make a room: ${findMap(id)!.name}`}
-            onClick={() => openNewRoom(id, mode, isPublic, isPublic ? '' : password.trim())}
-          >
-            <MapName id={id} />
+          <Choice
+            label="Mode"
+            icon={MODES[mode].icon}
+            value={mode}
+            options={ROOM.modes}
+            nameOf={(id) => MODES[id].name}
+            onChange={setMode}
+          />
+          <Choice
+            label="Who can join"
+            icon={ACCESS[access].icon}
+            value={access}
+            options={['private', 'password', 'public']}
+            nameOf={(id) => ACCESS[id].name}
+            onChange={setAccess}
+          />
+          {access === 'password' && (
+            <PasswordField
+              autoFocus
+              required
+              pattern=".*\S.*"
+              placeholder="Password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          )}
+          <button type="submit" className="play">
+            <Icon name="play" />
+            Create
           </button>
+          <button type="button" className="light close" aria-label="Close" onClick={() => dialog.current!.close()}>
+            <Icon name="close" />
+          </button>
+        </form>
+      </dialog>
+    </div>
+  );
+}
+
+interface ChoiceProps<T extends string> {
+  label: string;
+  /** Stands for the picked option. */
+  icon: IconName;
+  value: T;
+  options: readonly T[];
+  nameOf(option: T): string;
+  onChange(value: NoInfer<T>): void;
+}
+
+/** One button that shows what is picked and opens the browser's own list of options. */
+function Choice<T extends string>({ label, icon, value, options, nameOf, onChange }: ChoiceProps<T>) {
+  return (
+    <div className="choice">
+      <Icon name={icon} />
+      <select aria-label={label} value={value} onChange={(event) => onChange(event.target.value as T)}>
+        {options.map((option) => (
+          <option key={option} value={option}>
+            {nameOf(option)}
+          </option>
         ))}
-      </div>
-    </section>
+      </select>
+      <Icon name="down" />
+    </div>
   );
 }
 

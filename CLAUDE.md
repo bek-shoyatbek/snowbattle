@@ -81,9 +81,10 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - Anyone with the link can join, unless the room has a password. The first player's link decides the map.
 - A password is optional and chosen when making the room. The link then ends in `&locked=1` but never holds the password. The server answers `locked`, and the client sends the password in `join`, one try for each connection.
 - The browser tab remembers the password it entered (`client/src/net/room.ts`), so reconnecting doesn't ask again.
-- Whoever makes a room chooses private (the default) or public. A public room's link ends in `&public=1`, and it never has a password. As with the map, the first player's link decides, so a running private room can't be made public.
+- Whoever makes a room chooses private (the default), password or public. A public room's link ends in `&public=1`, and it never has a password. As with the map, the first player's link decides, so a running private room can't be made public.
 - Without a room in the address, the main page lists the public rooms and makes new ones, in front of a map nobody plays on. The server's `Lobby` keeps such connections and sends them `rooms` at every change.
-- Players type a name before anything else, and the browser remembers it (`client/src/net/room.ts`). There are no accounts or passwords for players, and two can have the same name. The client sends `name` after every `welcome`, and `cleanName` in `shared` makes it safe to show on both sides.
+- "New room" opens a dialog with one `Choice` each for the map, the mode and who can join. Its lists come from `ROOM.mapIds` and `ROOM.modes`, so a new map only needs an icon with its id in `Icon.tsx`.
+- Players type a name before anything else, and the browser remembers it (`client/src/net/room.ts`). On the main page they change it together with their character. There are no accounts or passwords for players, and two can have the same name. The client sends `name` after every `welcome`, and `cleanName` in `shared` makes it safe to show on both sides.
 - Players leave with "Exit" in the menu. The exit button shown while playing, or Esc on computers, only opens that menu, so nobody leaves by accident.
 - `ROOM` has the player limit and the maps that the main page offers. Every map there needs a spawn for each player.
 - When a room is full it sends `full` and disconnects, and the client keeps trying until there is a place.

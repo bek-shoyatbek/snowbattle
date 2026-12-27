@@ -30,7 +30,7 @@ pnpm install
 pnpm dev
 ```
 
-Then open the address it prints, normally http://localhost:5173, pick a map to make a room and press Start. Click if the mouse isn't captured yet, then use WASD to move, Shift to run, Space to jump, C to sit down, left click to throw, R to make new snowballs and Esc to let go. Open the room link in a second window to see another player.
+Then open the address it prints, normally http://localhost:5173, make a room and press Start. Click if the mouse isn't captured yet, then use WASD to move, Shift to run, Space to jump, C to sit down, left click to throw, R to make new snowballs and Esc to let go. Open the room link in a second window to see another player.
 
 To play on a phone, connect it to the same Wi-Fi, start the game with `PHONE=1 pnpm dev` (in PowerShell: `$env:PHONE=1; pnpm dev`) and open the "Network" address on the phone. Make a room, tap Start, move with the left thumb and look around with the right one. Push the left thumb far forwards to run.
 

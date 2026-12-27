@@ -338,11 +338,6 @@ kbd {
   margin: 8px 0;
 }
 
-/* On top of each other on phones held upright. */
-.room-menu .maps {
-  flex-wrap: wrap;
-}
-
 .room-menu h2 {
   margin: 0;
   font-size: 20px;
@@ -406,6 +401,7 @@ kbd {
 
 .room-menu button,
 .room-menu .button,
+.room-menu select,
 .room-menu input:not([type='radio']) {
   box-sizing: border-box;
   min-height: 44px;
@@ -449,6 +445,91 @@ kbd {
   color: inherit;
 }
 
+.overlay .room-menu .play {
+  margin: 0;
+  padding: 0 28px 0 22px;
+  border: 0;
+  background: #d9483b;
+  font-size: 22px;
+  min-height: 52px;
+}
+
+dialog {
+  box-sizing: border-box;
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  padding: 20px;
+  border: 0;
+  border-radius: 16px;
+  background: #e9f4fa;
+  color: inherit;
+}
+
+dialog::backdrop {
+  background: rgb(20 52 74 / 45%);
+}
+
+dialog form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+
+dialog h2 {
+  outline: none;
+  line-height: 44px;
+}
+
+/* Phones held sideways. */
+@media (max-height: 400px) {
+  dialog {
+    width: 600px;
+  }
+
+  dialog form {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  dialog h2,
+  dialog .play {
+    grid-column: 1 / -1;
+  }
+}
+
+dialog .close {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  width: 44px;
+  padding: 0;
+}
+
+.choice {
+  position: relative;
+}
+
+/* On top of the button, which fills the whole row. */
+.choice .icon-box {
+  position: absolute;
+  top: 50%;
+  left: 14px;
+  translate: 0 -50%;
+  pointer-events: none;
+}
+
+.choice .icon-box:last-child {
+  right: 14px;
+  left: auto;
+}
+
+.room-menu .choice select {
+  appearance: none;
+  width: 100%;
+  padding: 0 44px 0 48px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
 /* Covers the menu it was opened from. */
 .overlay.dressing {
   background: #cfe6f3;
@@ -474,6 +555,10 @@ kbd {
     width: min(240px, 28vw);
     height: min(320px, 85vh);
   }
+}
+
+.room-menu .looks input:not([type='radio']) {
+  width: 288px;
 }
 
 .colors {
