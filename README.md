@@ -20,15 +20,26 @@ Play it at https://snowbattle.bekdev.uz.
 
 ## Run it
 
-You need Node.js 22.12 or newer and pnpm.
+It runs on Windows, macOS and Linux. You need Git and [Node.js](https://nodejs.org) 22.12 or newer. No accounts or keys are needed.
 
 ```sh
+npm install -g pnpm
+git clone https://github.com/bek-shoyatbek/snowbattle.git
+cd snowbattle
 pnpm install
 pnpm dev
 ```
 
 Then open the address it prints, normally http://localhost:5173, and pick a map to make a room. Click to capture the mouse, then use WASD to move, Space to jump, left click to throw, R to make new snowballs and Esc to let go. Open the room link in a second window to see another player.
 
-To play on a phone, connect it to the same Wi-Fi, start the game with `PHONE=1 pnpm dev` and open the "Network" address on the phone. Make a room, tap to start, move with the left thumb and look around with the right one.
+To play on a phone, connect it to the same Wi-Fi, start the game with `PHONE=1 pnpm dev` (in PowerShell: `$env:PHONE=1; pnpm dev`) and open the "Network" address on the phone. Make a room, tap to start, move with the left thumb and look around with the right one.
 
-See [CLAUDE.md](CLAUDE.md) for project notes, suggested defaults and open decisions.
+## Contribute
+
+New features and fixes are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) explains how to test a change and open a pull request.
+
+See [CLAUDE.md](CLAUDE.md) for how the code works, suggested defaults and open decisions.
+
+## License
+
+[MIT](LICENSE)

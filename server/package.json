@@ -4,8 +4,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "mkdir -p ../client/dist && wrangler dev --port 3031",
-    "test": "mkdir -p ../client/dist && vitest run",
+    "dev": "node -e \"fs.mkdirSync('../client/dist',{recursive:true})\" && wrangler dev --port 3031",
+    "test": "node -e \"fs.mkdirSync('../client/dist',{recursive:true})\" && vitest run",
     "typecheck": "tsc --noEmit",
     "deploy": "wrangler deploy"
   },
