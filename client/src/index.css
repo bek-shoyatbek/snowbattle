@@ -1,0 +1,251 @@
+:root {
+  font-family: system-ui, sans-serif;
+  color: #14344a;
+}
+
+body {
+  background: #cfe6f3;
+  margin: 0;
+  overflow: hidden;
+}
+
+.game {
+  position: fixed;
+  inset: 0;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.touch {
+  position: absolute;
+  inset: 0;
+  touch-action: none;
+}
+
+.touch[hidden] {
+  display: none;
+}
+
+.game canvas {
+  display: block;
+}
+
+.hud,
+.fight,
+.scoreboard,
+.flash,
+.overlay,
+.crosshair {
+  position: fixed;
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.hud {
+  top: max(16px, env(safe-area-inset-top));
+  left: max(20px, env(safe-area-inset-left));
+  font-variant-numeric: tabular-nums;
+}
+
+.fight {
+  bottom: 16px;
+  left: 20px;
+  font-size: 20px;
+  font-weight: 600;
+  text-shadow: 0 0 4px #fff, 0 0 4px #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.scoreboard {
+  top: max(16px, env(safe-area-inset-top));
+  right: max(20px, env(safe-area-inset-right));
+  font-weight: 600;
+  text-shadow: 0 0 4px #fff, 0 0 4px #fff;
+}
+
+.scoreboard .time {
+  margin: 0;
+  font-size: 24px;
+  text-align: right;
+}
+
+.scores {
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.scores li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.scores .you {
+  font-weight: 800;
+}
+
+.scores .coat {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.scores .points {
+  min-width: 3ch;
+  margin-left: auto;
+  padding-left: 8px;
+  text-align: right;
+}
+
+.flash {
+  inset: 0;
+  box-shadow: inset 0 0 min(160px, 30vmin) min(60px, 10vmin) #fff;
+  opacity: 0;
+  animation: flash 0.6s ease-out;
+}
+
+@keyframes flash {
+  from {
+    opacity: 1;
+  }
+}
+
+.fight p,
+.hud p {
+  margin: 0;
+}
+
+.overlay {
+  inset: 0;
+  padding: 16px;
+  text-align: center;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  background: rgb(207 230 243 / 60%);
+  font-size: 20px;
+}
+
+.overlay h1 {
+  margin: 0;
+  font-size: min(56px, 14vw);
+}
+
+.overlay p {
+  margin: 8px 0 0;
+}
+
+.overlay .keys {
+  font-size: 15px;
+}
+
+.crosshair {
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -4px 0 0 -4px;
+  border: 1px solid #fff;
+  border-radius: 50%;
+  background: #14344a;
+}
+
+.overlay .turn {
+  display: none;
+}
+
+.stick,
+.touch button {
+  position: absolute;
+  box-sizing: border-box;
+  border: 2px solid rgb(255 255 255 / 80%);
+  border-radius: 50%;
+  background: rgb(20 52 74 / 35%);
+}
+
+/* The place shown until a thumb lands, and then moves it. */
+.stick {
+  left: calc(90px + env(safe-area-inset-left));
+  top: calc(100% - 90px - env(safe-area-inset-bottom));
+  width: 116px;
+  height: 116px;
+  translate: -50% -50%;
+}
+
+.knob {
+  position: absolute;
+  inset: 30px;
+  border-radius: 50%;
+  background: rgb(255 255 255 / 80%);
+}
+
+.touch button {
+  width: 68px;
+  height: 68px;
+  padding: 0;
+  color: #fff;
+  font: 600 14px system-ui, sans-serif;
+}
+
+.touch button:active {
+  background: rgb(20 52 74 / 70%);
+}
+
+.touch .touch-throw {
+  right: calc(20px + env(safe-area-inset-right));
+  bottom: calc(24px + env(safe-area-inset-bottom));
+  width: 92px;
+  height: 92px;
+  font-size: 17px;
+}
+
+.touch .touch-jump {
+  right: calc(122px + env(safe-area-inset-right));
+  bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+.touch .touch-reload {
+  right: calc(20px + env(safe-area-inset-right));
+  bottom: calc(126px + env(safe-area-inset-bottom));
+}
+
+@media (pointer: coarse) {
+  .hud {
+    text-shadow: 0 0 4px #fff, 0 0 4px #fff;
+  }
+
+  /* The thumbs need the bottom corners. */
+  .fight {
+    top: calc(max(16px, env(safe-area-inset-top)) + 22px);
+    bottom: auto;
+    left: max(20px, env(safe-area-inset-left));
+    font-size: 16px;
+  }
+
+  .scoreboard {
+    font-size: 13px;
+  }
+
+  .scoreboard .time {
+    font-size: 18px;
+  }
+
+  @media (orientation: portrait) {
+    .overlay .turn {
+      display: block;
+    }
+  }
+
+  /* Little height, so the scores go beside the buttons and not above them. */
+  @media (orientation: landscape) {
+    .scoreboard {
+      right: calc(130px + env(safe-area-inset-right));
+    }
+  }
+}

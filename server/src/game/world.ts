@@ -1,0 +1,277 @@
+import {
+  MATCH,
+  SNOWBALL,
+  STEP_SECONDS,
+  bodyAt,
+  flySnowball,
+  stepMovement,
+  throwSnowball,
+  type Box,
+  type GameMap,
+  type InputStep,
+  type MoveInput,
+  type MoveState,
+  type ServerEvents,
+  type Snowball,
+  type Vec3,
+} from '@snowbattle/shared';
+
+/** Most time a player can catch up on at once after their connection stalls. */
+const MAX_CATCH_UP_SECONDS = 0.5;
+/** Steps left waiting beyond this are dropped, so lag cannot build up. */
+const MAX_WAITING_STEPS = 15;
+/** After this long without input, the player is moved as if no keys are held. */
+const SILENT_AFTER_SECONDS = 0.5;
+/** Players and snowballs below this height have fallen out of the map. */
+const LOWEST_Y = -20;
+
+interface Player {
+  name: string;
+  move: MoveState;
+  yaw: number;
+  pitch: number;
+  waiting: InputStep[];
+  lastSeq: number;
+  /** Time the player may still use up. This is what stops speed cheats. */
+  budget: number;
+  silentFor: number;
+  carried: number;
+  /** Seconds until the new snowballs are ready, or 0 when not reloading. */
+  reloadFor: number;
+  /** Seconds until the player can throw again. */
+  throwWait: number;
+  hits: number;
+  points: number;
+  knockouts: number;
+  /** Seconds until a knocked out player comes back, or 0 while they play. */
+  outFor: number;
+}
+
+/** One running game: the players on a map, where they are, and their snowballs. */
+export class World {
+  private readonly players = new Map<string, Player>();
+  private snowballs: (Snowball & { owner: string })[] = [];
+  /** Where snowballs landed during the last `advance`. */
+  private splats: Vec3[] = [];
+  private nextSpawn = 0;
+  /** Seconds until the match ends or, when it is over, until the next one. */
+  private matchLeft: number = MATCH.seconds;
+  private matchOver = false;
+
+  constructor(readonly map: GameMap) {
+    if (map.spawns.length === 0) throw new Error(`Map "${map.id}" has no spawns`);
+  }
+
+  /** Puts a new player on a spawn and returns which way they face. */
+  addPlayer(id: string): { yaw: number } {
+    if (this.players.size === 0) this.startMatch();
+    const spawn = this.takeSpawn();
+    this.players.set(id, {
+      name: this.freeName(),
+      ...spawn,
+      pitch: 0,
+      waiting: [],
+      lastSeq: 0,
+      budget: 0,
+      silentFor: 0,
+      ...freshFighter(),
+      points: 0,
+      knockouts: 0,
+    });
+    return { yaw: spawn.yaw };
+  }
+
+  removePlayer(id: string): void {
+    this.players.delete(id);
+  }
+
+  /** Queues steps the player sent. They are used up by `advance`. */
+  receive(id: string, steps: readonly InputStep[]): void {
+    const player = this.players.get(id);
+    if (!player) return;
+    let newest = player.waiting.at(-1)?.seq ?? player.lastSeq;
+    for (const step of steps) {
+      if (step.seq <= newest) continue;
+      newest = step.seq;
+      player.waiting.push(step);
+    }
+    player.silentFor = 0;
+  }
+
+  /** Moves everyone and everything forward by `seconds` of real time. */
+  advance(seconds: number): void {
+    this.runMatch(seconds);
+    // Before the players, so a new snowball is seen in the hand at least once.
+    this.moveSnowballs(seconds);
+    for (const [id, player] of this.players) {
+      if (player.outFor > 0) {
+        this.sitOut(player, seconds);
+        continue;
+      }
+      player.budget = Math.min(player.budget + seconds, MAX_CATCH_UP_SECONDS);
+      player.silentFor += seconds;
+      this.useSteps(id, player);
+      if (player.move.position.y < LOWEST_Y) {
+        player.move = this.takeSpawn().move;
+      }
+    }
+  }
+
+  /** What one player gets to see, or undefined if they are not in the game. */
+  snapshotFor(id: string, time: number): ServerEvents['snapshot'] | undefined {
+    const self = this.players.get(id);
+    if (!self) return undefined;
+    const others = [...this.players]
+      .filter(([otherId, { outFor }]) => otherId !== id && outFor === 0)
+      .map(([otherId, { move, yaw, pitch }]) => ({
+        id: otherId,
+        position: move.position,
+        yaw,
+        pitch,
+      }));
+    return {
+      time,
+      lastSeq: self.lastSeq,
+      self: self.move,
+      yaw: self.yaw,
+      carried: self.carried,
+      reloading: self.reloadFor > 0,
+      hits: self.hits,
+      knockouts: self.knockouts,
+      backIn: self.outFor,
+      others,
+      snowballs: this.snowballs.map(({ position, velocity }) => ({ position, velocity })),
+      splats: this.splats,
+    };
+  }
+
+  match(): ServerEvents['match'] {
+    const scores = [...this.players]
+      .map(([id, { name, points, knockouts }]) => ({ id, name, points, knockouts }))
+      .sort((a, b) => b.points - a.points);
+    return { secondsLeft: Math.ceil(this.matchLeft), over: this.matchOver, scores };
+  }
+
+  private runMatch(seconds: number): void {
+    this.matchLeft -= seconds;
+    if (this.matchLeft > 0) return;
+    if (this.matchOver) {
+      this.startMatch();
+    } else {
+      this.matchOver = true;
+      this.matchLeft = MATCH.breakSeconds;
+    }
+  }
+
+  /** Everyone stays where they are. Nobody is still knocked out after the break. */
+  private startMatch(): void {
+    this.matchOver = false;
+    this.matchLeft = MATCH.seconds;
+    for (const player of this.players.values()) {
+      Object.assign(player, freshFighter(), { points: 0, knockouts: 0 });
+    }
+  }
+
+  /** The lowest "Player N" that nobody has. */
+  private freeName(): string {
+    const taken = new Set([...this.players.values()].map(({ name }) => name));
+    let number = 1;
+    while (taken.has(`Player ${number}`)) number++;
+    return `Player ${number}`;
+  }
+
+  private useSteps(id: string, player: Player): void {
+    while (player.budget >= STEP_SECONDS) {
+      const step = player.waiting.shift();
+      if (step) {
+        player.lastSeq = step.seq;
+        player.yaw = step.yaw;
+        player.pitch = step.pitch;
+      } else if (player.silentFor < SILENT_AFTER_SECONDS) {
+        break;
+      }
+      const input: MoveInput = step ?? { forward: 0, right: 0, jump: false, yaw: player.yaw };
+      player.move = stepMovement(this.map, player.move, input);
+      this.useSnowballs(id, player, step);
+      player.budget -= STEP_SECONDS;
+    }
+    const extra = player.waiting.length - MAX_WAITING_STEPS;
+    if (extra > 0) player.waiting.splice(0, extra);
+  }
+
+  /** Throws or reloads for one step. `step` is missing for a silent player. */
+  private useSnowballs(id: string, player: Player, step: InputStep | undefined): void {
+    player.throwWait = Math.max(0, player.throwWait - STEP_SECONDS);
+    if (player.reloadFor > 0) {
+      player.reloadFor = Math.max(0, player.reloadFor - STEP_SECONDS);
+      if (player.reloadFor === 0) player.carried = SNOWBALL.carried;
+      return;
+    }
+    if (step?.throwing && player.throwWait === 0) {
+      const ball = throwSnowball(player.move.position, player.yaw, player.pitch);
+      this.snowballs.push({ ...ball, owner: id });
+      player.carried--;
+      player.throwWait = SNOWBALL.throwSeconds;
+    }
+    if (player.carried === 0 || (step?.reload && player.carried < SNOWBALL.carried)) {
+      player.reloadFor = SNOWBALL.reloadSeconds;
+    }
+  }
+
+  // shortcut: hits use where players are now, not what a laggy thrower saw. Rewind them if aiming online feels unfair.
+  private moveSnowballs(seconds: number): void {
+    const bodies = new Map<Box, string>();
+    for (const [id, { move, outFor }] of this.players) {
+      if (outFor === 0) bodies.set(bodyAt(move.position), id);
+    }
+
+    const flying: typeof this.snowballs = [];
+    this.splats = [];
+    for (const ball of this.snowballs) {
+      const targets = [...bodies].filter(([, id]) => id !== ball.owner).map(([body]) => body);
+      const { hit, ...moved } = flySnowball(ball, seconds, [...this.map.solids, ...targets]);
+      if (hit) {
+        this.splats.push(moved.position);
+        const victim = this.players.get(bodies.get(hit) ?? '');
+        if (victim) this.hit(victim, this.players.get(ball.owner));
+      } else if (moved.position.y > LOWEST_Y) {
+        flying.push({ ...moved, owner: ball.owner });
+      }
+    }
+    this.snowballs = flying;
+  }
+
+  /** `thrower` is missing if they left while the snowball was in the air. */
+  private hit(victim: Player, thrower: Player | undefined): void {
+    // Between matches snowballs are harmless.
+    if (this.matchOver || victim.outFor > 0) return;
+    victim.hits++;
+    if (thrower) thrower.points += MATCH.hitPoints;
+    if (victim.hits < SNOWBALL.hitsToKnockOut) return;
+    victim.outFor = SNOWBALL.knockOutSeconds;
+    if (!thrower) return;
+    thrower.knockouts++;
+    thrower.points += MATCH.knockOutPoints;
+  }
+
+  /** Ignores what a knocked out player sends, and brings them back in time. */
+  private sitOut(player: Player, seconds: number): void {
+    player.lastSeq = player.waiting.at(-1)?.seq ?? player.lastSeq;
+    player.waiting = [];
+    player.outFor -= seconds;
+    if (player.outFor <= 0) Object.assign(player, this.takeSpawn(), { pitch: 0 }, freshFighter());
+  }
+
+  private takeSpawn(): { move: MoveState; yaw: number } {
+    const { position, yaw } = this.map.spawns[this.nextSpawn++ % this.map.spawns.length]!;
+    return {
+      move: { position: { ...position }, velocity: { x: 0, y: 0, z: 0 }, grounded: false },
+      yaw,
+    };
+  }
+}
+
+/** Unhurt and with a full set of snowballs. */
+function freshFighter() {
+  return { carried: SNOWBALL.carried, reloadFor: 0, throwWait: 0, hits: 0, outFor: 0 };
+}

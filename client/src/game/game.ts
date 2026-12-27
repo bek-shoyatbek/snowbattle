@@ -1,0 +1,266 @@
+import {
+  PLAYER,
+  SNOWBALL,
+  findMap,
+  type GameMap,
+  type InputStep,
+  type ServerEvents,
+  type ServerMessage,
+} from '@snowbattle/shared';
+import * as THREE from 'three';
+import { connect } from '../net/connection';
+import { AimLine } from './aim-line';
+import { BattleSounds } from './battle-sounds';
+import { startControls } from './controls';
+import { LocalPlayer } from './local-player';
+import { buildMap } from './maps';
+import { OtherPlayers } from './other-players';
+import { createWinter, dispose } from './scene';
+import { Snowballs } from './snowballs';
+import { createSpeaker } from './speaker';
+import { isTouchDevice } from './touch';
+
+const PING_EVERY_MS = 2000;
+/** Longest time one frame may cover, so returning to the tab does not lurch. */
+const MAX_FRAME_SECONDS = 0.1;
+const FIELD_OF_VIEW = 75;
+/** Narrow screens see at least this far to the sides. */
+const MIN_SIDE_VIEW = 55;
+/** Phones that draw fewer frames a second than this get a lower resolution. */
+const SMOOTH_FPS = 45;
+
+export interface GameStatus {
+  connected: boolean;
+  online: number;
+  /** Round trip time in milliseconds, or null before the first answer. */
+  latency: number | null;
+  /** True while the mouse is captured or the touch controls are shown. */
+  playing: boolean;
+  /** Snowballs left to throw. */
+  carried: number;
+  reloading: boolean;
+  hits: number;
+  knockouts: number;
+  /** Whole seconds until a knocked out player comes back, or 0. */
+  backIn: number;
+  playerId: string;
+  match: ServerEvents['match'];
+}
+
+export const INITIAL_STATUS: GameStatus = {
+  connected: false,
+  online: 0,
+  latency: null,
+  playing: false,
+  carried: SNOWBALL.carried,
+  reloading: false,
+  hits: 0,
+  knockouts: 0,
+  backIn: 0,
+  playerId: '',
+  match: { secondsLeft: 0, over: false, scores: [] },
+};
+
+/** What exists while connected to a running game. */
+interface Session {
+  map: GameMap;
+  scenery: THREE.Object3D;
+  others: OtherPlayers;
+  snowballs: Snowballs;
+  aimLine: AimLine;
+  sounds: BattleSounds;
+  /** Set by the first snapshot. */
+  player?: LocalPlayer;
+  /** True while this player is knocked out. */
+  out: boolean;
+}
+
+/**
+ * Runs the game inside `container`. `onStatus` gets each part of the status that
+ * changes. Returns a function that stops the game and cleans up.
+ */
+export function startGame(
+  container: HTMLElement,
+  onStatus: (change: Partial<GameStatus>) => void,
+): () => void {
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  const phone = isTouchDevice();
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, phone ? 1.5 : 2));
+  renderer.shadowMap.enabled = true;
+  container.append(renderer.domElement);
+
+  const winter = createWinter(phone ? 1024 : 2048);
+  const keepSmooth = phone ? lowerResolutionWhenSlow(renderer) : undefined;
+  const camera = new THREE.PerspectiveCamera(FIELD_OF_VIEW, 1, 0.05, 200);
+  camera.rotation.order = 'YXZ';
+  const speaker = createSpeaker(camera);
+  const controls = startControls(renderer.domElement, (playing) => onStatus({ playing }));
+  const resizeObserver = fitToContainer(container, renderer, camera);
+
+  let session: Session | undefined;
+  /** Steps the server has not been told about yet. */
+  let unsent: InputStep[] = [];
+  /** The fight as last told to `onStatus`, which only wants changes. */
+  let shownFight = '';
+
+  const endSession = () => {
+    if (!session) return;
+    dispose(session.scenery);
+    dispose(session.others.group);
+    dispose(session.snowballs.group);
+    dispose(session.aimLine.group);
+    session = undefined;
+    unsent = [];
+  };
+
+  const showFight = (snapshot: ServerEvents['snapshot']) => {
+    const { carried, reloading, hits, knockouts, backIn } = snapshot;
+    const fight = { carried, reloading, hits, knockouts, backIn: Math.ceil(backIn) };
+    const key = JSON.stringify(fight);
+    if (key === shownFight) return;
+    shownFight = key;
+    onStatus(fight);
+  };
+
+  const receive = (message: ServerMessage) => {
+    switch (message.event) {
+      case 'welcome': {
+        endSession();
+        const map = findMap(message.data.mapId);
+        if (!map) throw new Error(`The server is playing an unknown map: ${message.data.mapId}`);
+        session = {
+          map,
+          scenery: buildMap(map),
+          others: new OtherPlayers(),
+          snowballs: new Snowballs(map),
+          aimLine: new AimLine(map),
+          sounds: new BattleSounds(map, speaker.play),
+          out: false,
+        };
+        onStatus({ playerId: message.data.playerId });
+        controls.yaw = message.data.yaw;
+        controls.pitch = 0;
+        winter.cover(map);
+        winter.scene.add(session.scenery, session.others.group, session.snowballs.group, session.aimLine.group);
+        break;
+      }
+      case 'online':
+        onStatus({ online: message.data.count });
+        break;
+      case 'match':
+        onStatus({ match: message.data });
+        break;
+      case 'pong':
+        onStatus({ latency: Math.round(performance.now() - message.data.sentAt) });
+        break;
+      case 'snapshot':
+        if (!session) break;
+        if (session.player) session.player.correct(message.data);
+        else session.player = new LocalPlayer(session.map, message.data);
+        session.others.receive(message.data, performance.now());
+        session.snowballs.receive(message.data);
+        session.sounds.receive(message.data);
+        if (session.out && message.data.backIn === 0) {
+          controls.yaw = message.data.yaw;
+          controls.pitch = 0;
+          controls.clicked = false;
+        }
+        session.out = message.data.backIn > 0;
+        showFight(message.data);
+        break;
+    }
+  };
+
+  const ping = () => connection.send({ event: 'ping', data: { sentAt: performance.now() } });
+  const connection = connect({
+    onOpen() {
+      onStatus({ connected: true });
+      ping();
+    },
+    onMessage: receive,
+    onClose() {
+      endSession();
+      onStatus({ connected: false, online: 0, latency: null });
+    },
+  });
+  const pingTimer = window.setInterval(ping, PING_EVERY_MS);
+
+  let previous: number | undefined;
+  renderer.setAnimationLoop(() => {
+    const now = performance.now();
+    const seconds = Math.min((now - (previous ?? now)) / 1000, MAX_FRAME_SECONDS);
+    previous = now;
+
+    if (session?.player) {
+      // A knocked out player can look around but not act.
+      const steps = session.out ? [] : session.player.advance(seconds, controls.read());
+      if (steps.length > 0) controls.clicked = false;
+      unsent.push(...steps);
+      // Two steps per message keeps the traffic down and adds little delay.
+      if (unsent.length >= 2) {
+        connection.send({ event: 'input', data: { steps: unsent } });
+        unsent = [];
+      }
+      const { x, y, z } = session.player.viewPosition;
+      camera.position.set(x, y + PLAYER.eyeHeight, z);
+      session.sounds.moveSelf(session.player.position);
+      session.others.update(now);
+      session.snowballs.update(session.others.serverTime(now), seconds);
+      session.aimLine.group.visible = !session.out;
+      session.aimLine.update({ x, y, z }, controls.yaw, controls.pitch, session.others.bodies());
+    }
+    camera.rotation.set(controls.pitch, controls.yaw, 0);
+    winter.update(seconds, camera.position);
+    keepSmooth?.(seconds);
+    renderer.render(winter.scene, camera);
+  });
+
+  return () => {
+    renderer.setAnimationLoop(null);
+    window.clearInterval(pingTimer);
+    connection.close();
+    controls.stop();
+    speaker.stop();
+    resizeObserver.disconnect();
+    endSession();
+    dispose(winter.scene);
+    renderer.dispose();
+    renderer.domElement.remove();
+  };
+}
+
+/** Returns a function to call every frame. It never goes below one pixel per CSS pixel. */
+function lowerResolutionWhenSlow(renderer: THREE.WebGLRenderer): (seconds: number) => void {
+  let frames = 0;
+  let time = 0;
+  return (seconds) => {
+    frames++;
+    time += seconds;
+    if (time < 2) return;
+    const slow = frames / time < SMOOTH_FPS;
+    frames = time = 0;
+    const ratio = renderer.getPixelRatio();
+    if (slow && ratio > 1) renderer.setPixelRatio(Math.max(1, ratio - 0.25));
+  };
+}
+
+function fitToContainer(
+  container: HTMLElement,
+  renderer: THREE.WebGLRenderer,
+  camera: THREE.PerspectiveCamera,
+): ResizeObserver {
+  const resize = () => {
+    const { clientWidth: width, clientHeight: height } = container;
+    if (width === 0 || height === 0) return;
+    renderer.setSize(width, height);
+    camera.aspect = width / height;
+    const side = Math.tan(THREE.MathUtils.degToRad(MIN_SIDE_VIEW / 2));
+    const needed = 2 * THREE.MathUtils.radToDeg(Math.atan(side / camera.aspect));
+    camera.fov = Math.max(FIELD_OF_VIEW, needed);
+    camera.updateProjectionMatrix();
+  };
+  const observer = new ResizeObserver(resize);
+  observer.observe(container);
+  resize();
+  return observer;
+}

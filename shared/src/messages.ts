@@ -1,0 +1,95 @@
+import type { Vec3 } from './map.js';
+import type { MoveInput, MoveState } from './movement.js';
+import type { Snowball } from './snowball.js';
+
+/**
+ * Every WebSocket message is JSON shaped like `{ "event": string, "data": object }`.
+ * Add new messages here so the client and server always agree on them.
+ */
+
+/** Messages the client sends to the server. */
+export interface ClientEvents {
+  /** Measures latency. The server echoes `sentAt` back in a `pong`. */
+  ping: { sentAt: number };
+  /** What the player did, one entry per movement step, oldest first. */
+  input: { steps: InputStep[] };
+}
+
+/** Most steps the server accepts in one `input` message. */
+export const MAX_STEPS_PER_MESSAGE = 30;
+
+export interface InputStep extends MoveInput {
+  /** Goes up by one each step, so the server can say which steps it has used. */
+  seq: number;
+  /** Looking up is positive, in radians. */
+  pitch: number;
+  /** Throws as soon as the player can, for as long as it is held. */
+  throwing: boolean;
+  /** Starts making a full set of snowballs. This also happens when they run out. */
+  reload: boolean;
+}
+
+/** Messages the server sends to the client. */
+export interface ServerEvents {
+  /** Sent once, right after the connection opens. `yaw` is where to look first. */
+  welcome: { playerId: string; mapId: string; yaw: number };
+  /** Sent to everyone when a player connects or disconnects. */
+  online: { count: number };
+  /** Answers a `ping`. */
+  pong: { sentAt: number };
+  /** Where everyone is, sent many times a second. */
+  snapshot: {
+    /** Server clock in milliseconds. */
+    time: number;
+    /** The last of the receiver's steps that is included in `self`. */
+    lastSeq: number;
+    self: MoveState;
+    /** Which way the receiver faces when they come back after a knockout. */
+    yaw: number;
+    /** Snowballs the receiver has left to throw. */
+    carried: number;
+    reloading: boolean;
+    /** Times the receiver was hit since they last came back. */
+    hits: number;
+    /** Players the receiver has knocked out in this match. */
+    knockouts: number;
+    /** Seconds until a knocked out receiver comes back, or 0 while they play. */
+    backIn: number;
+    /** Everyone else who is not knocked out. */
+    others: OtherPlayer[];
+    /** Snowballs in the air. */
+    snowballs: Snowball[];
+    /** Where snowballs landed since the previous snapshot. */
+    splats: Vec3[];
+  };
+  /** Sent to everyone whenever any of it changes. */
+  match: {
+    /** Whole seconds until the match ends or, when it is over, until the next one. */
+    secondsLeft: number;
+    over: boolean;
+    /** Everyone in the game, best first. */
+    scores: Score[];
+  };
+}
+
+export interface Score {
+  id: string;
+  name: string;
+  points: number;
+  knockouts: number;
+}
+
+export interface OtherPlayer {
+  id: string;
+  position: Vec3;
+  yaw: number;
+  pitch: number;
+}
+
+/** Union of `{ event, data }` for every event in the map. */
+export type MessageOf<Events> = {
+  [E in keyof Events]: { event: E; data: Events[E] };
+}[keyof Events];
+
+export type ClientMessage = MessageOf<ClientEvents>;
+export type ServerMessage = MessageOf<ServerEvents>;

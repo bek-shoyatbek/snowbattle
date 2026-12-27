@@ -1,0 +1,113 @@
+# Snowbattle
+
+Online multiplayer action game in the web browser. Think Counter-Strike, but the only weapon is snowballs.
+
+## Status
+
+Players can join, look around in first person, run, jump, climb stairs, throw snowballs and knock each other out. Everyone plays against everyone. There are no teams, matches or win condition yet, and players can walk through each other.
+
+## Commands
+
+Run these from the root of the project.
+
+- `pnpm install`: install everything
+- `pnpm dev`: run client and server together, then open http://localhost:5173
+- `MAP=<id> pnpm dev`: the same, on another map. The default is `DEFAULT_MAP_ID` in `shared/src/config.ts`.
+- `PHONE=1 pnpm dev`: the same, and phones on the same Wi-Fi can open the "Network" address it prints
+- `pnpm test`: all tests
+- `pnpm typecheck`, `pnpm lint`, `pnpm build`
+- `pnpm start`: run the built server only. It does not serve the client.
+
+## Layout
+
+A pnpm workspace with three packages:
+
+- `client/`: the web app, built with Vite. `src/game/game.ts` ties the game together, `src/game/maps` decides how maps look, and `src/net` holds the WebSocket connection.
+- `server/`: the NestJS app. `src/game/game.gateway.ts` handles connections and messages, and `src/game/world.ts` is the running game.
+- `shared/`: message types, maps and movement, used by both sides. The others import its built `dist/`, so it is built first. The root scripts do that.
+
+To add a message, define it in `shared/src/messages.ts`, check it in `server/src/game/parse-message.ts` if clients send it, then handle it in the gateway and in the client.
+
+## Movement
+
+- `shared/src/movement.ts` moves a player by one step of 1/60 second. It must stay free of randomness, clocks and map-specific rules, because the server and the client both run it and have to get the same result.
+- The client moves its own player at once and sends the keys it used (`client/src/game/local-player.ts`). The server runs the same steps, limited to real time, and its answer wins.
+- The server sends positions 30 times a second. Other players are drawn 100 ms in the past so they move smoothly.
+- Speeds and body size are in `shared/src/player.ts`. Changing them affects which gaps, crates and stairs work on every map.
+
+## Snowballs
+
+- The rules are numbers in `SNOWBALL` (`shared/src/snowball.ts`): snowballs carried, reload time, hits to knock out, speed and so on.
+- `flySnowball` moves a snowball and finds what it hits. The server uses it to decide hits, and the client uses it only to draw between snapshots.
+- Throwing and reloading are part of each input step, so the server limits them the same way as movement. `server/src/game/world.ts` keeps hits, knockouts and the return to a spawn.
+- A thrower sees their own snowball only after the server answers, and hits use where players are on the server. Aiming over a slow connection therefore needs some lead.
+
+## Phones
+
+- `client/src/game/touch.ts` draws the stick and buttons. They press the same keys as the keyboard and mouse in `controls.ts`, so a new action needs a key there and a button in `BUTTONS`.
+- The stick has eight directions, because the server only accepts -1, 0 and 1.
+- Playing starts with a tap. Where the browser allows it, the game then goes full screen and sideways, and leaving full screen stops it.
+- Phone styles are in the `(pointer: coarse)` block of `client/src/index.css`. Keep the bottom corners free for the thumbs.
+- Phones start with a lower resolution and smaller shadows, and `game.ts` lowers the resolution further when the game runs below 45 frames a second.
+
+## Sound
+
+- The server sends no sound events. `client/src/game/battle-sounds.ts` works out what to play by comparing each snapshot with the one before, and `walker.ts` finds steps, jumps and landings from positions.
+- `speaker.ts` lists the sounds with their volumes and plays them, with direction and distance when they get a position. To replace one, swap its file in `client/public/sounds`.
+- Browsers keep sound off until the first tap, click or key press.
+- What is wooden to walk on is in `WOODEN` in `walker.ts`. Everything else sounds like snow.
+- The files were generated with the earshot tool, which allows use in any product.
+
+## Maps
+
+- A map is a `GameMap` (`shared/src/map.ts`): solid boxes to collide with, and spawns. Add it in `shared/src/maps/` and list it in `index.ts` there.
+- Build stairs from boxes that each rise 0.4 m or less.
+- A map is drawn as plain boxes until it gets its own look in `client/src/game/maps/index.ts`.
+- `forest` (the default) is a 52 x 52 m fenced forest with a play tower in the middle. `house` is a three-floor house with terraces in a 44 x 38 m yard. `practice` is for trying out movement.
+- Both ends of a map are the same layout turned around, so neither side has an advantage. In the house only the furniture differs.
+- `forest.ts` and `house.ts` group their boxes by what they are (`forestParts`, `houseParts`), and the client gives each group a material. Move a box there and both collision and looks follow.
+- `shared/src/maps/maps.spec.ts` checks that players can walk to every spawn and floor, and cannot leave the map. Run it after moving anything.
+
+## Online
+
+- Players open https://snowbattle.bekdev.uz, the built client on Cloudflare Workers static assets (`client/wrangler.jsonc`). It connects to https://snowbattle-api.bekdev.uz, a Cloudflare Tunnel to the game server on Bek's Mac, port 3131.
+- Every push to `main` goes online by itself within a few minutes, client and server together, if the tests and build pass. Only push finished work. A deploy restarts the server, so it ends the running match.
+- `deploy/deploy.sh` does this on the Mac, in a separate checkout at `~/projects/snowbattle-live`. Don't edit files there. The result shows next to the commit on GitHub, and logs are in `~/Library/Logs/snowbattle/`.
+- `deploy/install.sh` sets up the background jobs. Run it again from the live checkout after changing it or installing another Node version.
+- The game is offline while the Mac is off, asleep or logged out.
+
+## Stack
+
+- Client: React + TypeScript, with three.js for 3D
+- Server: Node.js with NestJS, TypeScript
+- Realtime: plain WebSocket at `/ws` (Nest's `ws` adapter), with JSON messages shaped like `{ event, data }`
+- Package manager: pnpm, with a workspace
+- TypeScript stays on 6.0 because the Nest CLI needs it
+
+## Decided
+
+- First person camera, like CS
+- Players carry 5 snowballs
+- Hosting: client on Cloudflare, server on Bek's Mac behind a Cloudflare Tunnel, deployed from GitHub
+- Two maps to start with: a compact forest, and a house with obstacles and several floors
+
+## Suggested defaults (not confirmed, change freely)
+
+- Three hits knock a player out for 3 seconds. Making 5 new snowballs takes 2 seconds, and starts with R or when they run out.
+- The server decides movement, hits and knockouts. The client sends player input and draws the result, so a modified client can't cheat by claiming hits.
+- The game loop and three.js objects stay outside React state. React handles menus, HUD and lobby, and does not re-render every frame.
+- Validate every WebSocket message on the server before using it.
+
+## Not decided yet
+
+- Game modes, players per match, and win condition
+- Whether players block each other
+- Accounts or guest play
+
+When one of these is decided, move it out of this list to "Decided".
+
+## Working rules
+
+- TypeScript in strict mode on both sides.
+- Never commit secrets. Keep them in `.env`, and list the variable names in `.env.example`.
+- Keep this file and `README.md` up to date when the stack, layout or commands change.

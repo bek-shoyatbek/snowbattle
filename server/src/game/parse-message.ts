@@ -1,0 +1,40 @@
+import { MAX_STEPS_PER_MESSAGE, type ClientEvents, type InputStep } from '@snowbattle/shared';
+
+/*
+ * Clients can send anything, so each message body is checked here before the
+ * game uses it. These functions return undefined when the body is not valid.
+ */
+
+export function parsePing(body: unknown): ClientEvents['ping'] | undefined {
+  if (!isRecord(body) || !Number.isFinite(body.sentAt)) return undefined;
+  return { sentAt: body.sentAt as number };
+}
+
+export function parseInput(body: unknown): ClientEvents['input'] | undefined {
+  if (!isRecord(body) || !Array.isArray(body.steps)) return undefined;
+  if (body.steps.length > MAX_STEPS_PER_MESSAGE) return undefined;
+  const steps = body.steps.map(parseStep);
+  return steps.every((step) => step !== undefined) ? { steps } : undefined;
+}
+
+function parseStep(value: unknown): InputStep | undefined {
+  if (!isRecord(value)) return undefined;
+  const { seq, forward, right, jump, yaw, pitch, throwing, reload } = value;
+  if (!Number.isSafeInteger(seq) || typeof jump !== 'boolean') return undefined;
+  if (typeof throwing !== 'boolean' || typeof reload !== 'boolean') return undefined;
+  if (!isDirection(forward) || !isDirection(right)) return undefined;
+  if (!isAngle(yaw) || !isAngle(pitch)) return undefined;
+  return { seq: seq as number, forward, right, jump, yaw, pitch, throwing, reload };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null;
+}
+
+function isDirection(value: unknown): value is -1 | 0 | 1 {
+  return value === -1 || value === 0 || value === 1;
+}
+
+function isAngle(value: unknown): value is number {
+  return typeof value === 'number' && Math.abs(value) <= Math.PI;
+}

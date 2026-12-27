@@ -1,0 +1,30 @@
+# Snowbattle
+
+An online multiplayer snowball fight in the browser. Like Counter-Strike, but only with snowballs.
+
+## Stack
+
+- **Client:** React, TypeScript, three.js
+- **Server:** Node.js, NestJS
+- **Realtime:** WebSocket
+
+## Status
+
+Early, but playable. Run around a snowy forest or a house in first person, throw snowballs and knock other players out.
+
+Play it at https://snowbattle.bekdev.uz.
+
+## Run it
+
+You need Node.js 22.12 or newer and pnpm.
+
+```sh
+pnpm install
+pnpm dev
+```
+
+Then open the address it prints, normally http://localhost:5173. Click to capture the mouse, then use WASD to move, Space to jump, left click to throw, R to make new snowballs and Esc to let go. Open a second window to see another player.
+
+To play on a phone, connect it to the same Wi-Fi, start the game with `PHONE=1 pnpm dev` and open the "Network" address on the phone. Tap to start, move with the left thumb and look around with the right one.
+
+See [CLAUDE.md](CLAUDE.md) for project notes, suggested defaults and open decisions.
