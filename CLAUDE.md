@@ -22,8 +22,8 @@ Run these from the root of the project.
 
 A pnpm workspace with three packages:
 
-- `client/`: the web app, built with Vite. `src/game/game.ts` ties the game together, `src/game/maps` decides how maps look, and `src/net` holds the WebSocket connection.
-- `server/`: a Cloudflare Worker with Durable Objects. `src/game/game-room.ts` handles the connections and messages of one room, `src/game/lobby.ts` the list of public rooms, and `src/game/world.ts` is one running game.
+- `client/`: the web app and the admin panel, built with Vite. `src/game/game.ts` ties the game together, `src/game/maps` decides how maps look, and `src/net` holds the WebSocket connection.
+- `server/`: a Cloudflare Worker with Durable Objects. `src/game/game-room.ts` handles the connections and messages of one room, `src/game/lobby.ts` the list of public rooms and the daily numbers, and `src/game/world.ts` is one running game.
 - `shared/`: message types, maps and movement, used by both sides. The others import its built `dist/`, so it is built first. The root scripts do that.
 
 To add a message, define it in `shared/src/messages.ts`, check it in `server/src/game/parse-message.ts` if clients send it, then handle it in `game-room.ts` and in the client.
@@ -106,6 +106,17 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - The screens use icons and short words, not instructions. Icons are in `client/src/Icon.tsx`. Every icon without a word next to it needs an `aria-label` around it.
 - `client/src/RoomMenu.tsx` has the buttons, the link and the password form. On phones the link goes to the share sheet, without a text, because on iPhones Copy would then take the text and drop the link.
 
+## Admin
+
+- `/admin` is the owner's panel: open rooms with their players, closing a room, removing a player, and the numbers of the last 30 days. It is a page of its own (`client/admin.html`, `client/src/admin`), so players never load it.
+- `server/src/admin.ts` answers it and checks the key at every request. The key is the secret `ADMIN_KEY`, at least 20 characters. Without one the panel is off. It never belongs in the repo: on a computer it goes in `.env` (see `.env.example`), and online each Worker has its own, set with `wrangler secret put ADMIN_KEY` (with `--env staging` for staging).
+- `close()` and `remove()` in `game-room.ts` check nothing themselves, so never call them for anyone unchecked.
+- A removed player can't come back to that room. The room knows them by the `key` of their browser, so another browser gets in again.
+- `Lobby` keeps one row of sums for each day. Rooms count and send what they have at every change, and at least once a minute while someone is there, which is about 1% of what a player's own messages cost.
+- To count each player once a day, `Lobby` keeps a hash of the browser's `key` that differs every day, and deletes it when someone comes on a later day. Keep no names, addresses or anything else about players.
+- Private rooms report to `Lobby` too, but only for the panel. `message()` there must never send them to the main page.
+- The used part of the free limits is an estimate from the rooms' own counts. Cloudflare's dashboard has the exact numbers for the whole account.
+
 ## Phones
 
 - `client/src/game/touch.ts` draws the stick and buttons. They press the same keys as the keyboard and mouse in `controls.ts`, so a new action needs a key there and a button in `BUTTONS`.
@@ -140,7 +151,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 
 ## Online
 
-- Everything runs on Cloudflare's free Workers plan: https://snowbattle.bekdev.uz serves the built client and takes the WebSockets at `/ws`. `wrangler.jsonc` sets it up.
+- Everything runs on Cloudflare's free Workers plan: https://snowbattle.bekdev.uz serves the built client, takes the WebSockets at `/ws` and answers the admin panel at `/api/admin`. `wrangler.jsonc` sets it up.
 - `server/src/index.ts` sends each connection to a Durable Object: `GameRoom`, one for each room code, or `Lobby`, a single one with the list of public rooms. Cloudflare starts a room near its first player.
 - Every push to `main` goes online by itself in about a minute. The result shows next to the commit on GitHub as "Workers Builds: snowbattle". Only push finished work. `pnpm build && pnpm run deploy` puts the current files online by hand.
 - New work goes to the `staging` branch first, which is online at https://staging.snowbattle.bekdev.uz. A push there goes online by itself too, shown as "Workers Builds: snowbattle-staging". Merge `staging` into `main` to put it on the real address. By hand it is `pnpm build && pnpm run deploy:staging`.
@@ -179,6 +190,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - Three hits knock a player out for 3 seconds. Making 5 new snowballs takes 2 seconds, and starts with R or when they run out.
 - A room has up to 8 players, and whoever makes it picks the map. Rooms are private unless their maker chooses public.
 - In gun mode a rock comes after 3 hits (takes 2 hearts), fire after 6 (takes 1, then burns 2 more in 2 seconds) and a bomb after 10 (takes 2 from everyone within 3 m). A knockout costs one upgrade, and a new match starts everyone from plain snowballs.
+- The admin panel shows private rooms too. Removing a player counts only for that room, and there is no list of banned players.
 - A room has up to 7 bots, and new rooms have none. Only the manager changes them, in the lobby. All have the same level: easy, normal (which rooms start with) or hard.
 - Running is 7 m/s, normal speed 5.5 and sitting 2.5. There is no stamina. Computers hold Shift to run and C to sit. It is not Ctrl, because Ctrl+W closes the tab.
 - A hit gives 10 points and a knockout 20 more. A match lasts 3 minutes, with a 10 second break.

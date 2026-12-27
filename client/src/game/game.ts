@@ -44,8 +44,8 @@ export interface GameStatus {
   locked?: 'asked' | 'wrong';
   /** True for whoever made the room, and may delete it. */
   creator: boolean;
-  /** True once the room is deleted. The game stops trying to get in. */
-  closed: boolean;
+  /** Set once the room is deleted, or the admin removed this player. The game stops trying to get in. */
+  closed?: 'closed' | 'removed';
   online: number;
   /** Round trip time in milliseconds, or null before the first answer. */
   latency: number | null;
@@ -80,7 +80,6 @@ export const INITIAL_STATUS: GameStatus = {
   connected: false,
   full: false,
   creator: false,
-  closed: false,
   online: 0,
   latency: null,
   playing: false,
@@ -242,13 +241,14 @@ export function startGame(
         onStatus({ creator: true });
         break;
       case 'closed':
+      case 'removed':
         connection.close();
         if (closing) {
           window.location.assign('/');
           break;
         }
         leavePlace();
-        onStatus({ connected: false, closed: true, locked: undefined, lobby: undefined });
+        onStatus({ connected: false, closed: message.event, locked: undefined, lobby: undefined });
         break;
       case 'online':
         onStatus({ online: message.data.count });

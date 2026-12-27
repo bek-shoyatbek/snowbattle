@@ -1,4 +1,14 @@
-import { LOOKS, ROOM, WS_PATH, roomCode, roomQuery, type Mode, type ServerMessage } from '@snowbattle/shared';
+import {
+  ADMIN_PATH,
+  LOOKS,
+  ROOM,
+  WS_PATH,
+  roomCode,
+  roomQuery,
+  type AdminOverview,
+  type Mode,
+  type ServerMessage,
+} from '@snowbattle/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { unstable_startWorker } from 'wrangler';
 import { WebSocket } from 'ws';
@@ -35,6 +45,7 @@ class TestPlayer {
 describe('rooms', () => {
   let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
   let server: string;
+  const adminKey = 'only-for-these-tests';
   /** Two rooms that no other test uses. The first has no password. */
   let code: string;
   let otherCode: string;
@@ -49,6 +60,7 @@ describe('rooms', () => {
   beforeAll(async () => {
     worker = await unstable_startWorker({
       config: '../wrangler.jsonc',
+      bindings: { ADMIN_KEY: { type: 'plain_text', value: adminKey } },
       dev: { server: { port: 0 }, inspector: false, persist: false, logLevel: 'error' },
     });
     server = new URL(WS_PATH, await worker.url).href.replace('http', 'ws');
@@ -369,6 +381,75 @@ describe('rooms', () => {
     await late.waitFor(closed);
     await expect.poll(() => late.socket.readyState).toBe(WebSocket.CLOSED);
     expect(late.received).toEqual([closed]);
+  });
+
+  const admin = async (path = '', method = 'GET', key = adminKey) =>
+    fetch(new URL(ADMIN_PATH + path, await worker.url), { method, headers: { Authorization: `Bearer ${key}` } });
+  const overview = async () => (await (await admin()).json()) as AdminOverview;
+  const adminRoom = async () => (await overview()).rooms.find((room) => room.code === code);
+
+  it('does nothing for the admin panel without the right key', async () => {
+    const host = await enter('Host');
+    const { id } = (await adminRoom())!.players[0]!;
+    for (const key of ['', 'wrong', `${adminKey} `.repeat(2), adminKey.slice(1)]) {
+      expect((await admin('', 'GET', key)).status).toBe(401);
+      expect((await admin(`/rooms/${code}`, 'DELETE', key)).status).toBe(401);
+      expect((await admin(`/rooms/${code}/players/${id}`, 'DELETE', key)).status).toBe(401);
+    }
+    expect((await fetch(new URL(ADMIN_PATH, await worker.url))).status).toBe(401);
+    expect((await admin('/rooms', 'DELETE')).status).toBe(404);
+    host.send({ event: 'ping', data: {} });
+    await host.waitFor({ event: 'pong', data: {} });
+    expect((await adminRoom())!.players).toEqual([{ id, name: 'Host' }]);
+  });
+
+  it('lets the admin see a private room, remove a player for good and close it', async () => {
+    const host = await enter('Host');
+    const guest = await enter('Guest');
+    const room = (await adminRoom())!;
+    expect(room).toMatchObject({ mapId: 'forest', isPublic: false, locked: false, playing: false, bots: 0 });
+    expect(room.players.map(({ name }) => name)).toEqual(['Host', 'Guest']);
+
+    const removed = { event: 'removed', data: {} };
+    const { id } = room.players[1]!;
+    expect((await admin(`/rooms/${code}/players/${id}`, 'DELETE')).status).toBe(204);
+    await guest.waitFor(removed);
+    await expect.poll(() => guest.socket.readyState).toBe(WebSocket.CLOSED);
+    const again = new TestPlayer(url);
+    await again.waitFor({ event: 'welcome', data: expect.anything() });
+    again.send({ event: 'name', data: { name: 'Other name', key: 'Guest' } });
+    await again.waitFor(removed);
+    expect((await adminRoom())!.players.map(({ name }) => name)).toEqual(['Host']);
+    expect(host.received).not.toContainEqual(removed);
+
+    expect((await admin(`/rooms/${code}`, 'DELETE')).status).toBe(204);
+    await host.waitFor({ event: 'closed', data: {} });
+    expect(await adminRoom()).toBeUndefined();
+  });
+
+  it('counts players once a day, and rooms, matches and time', async () => {
+    const today = async () => (await overview()).days.at(-1)!;
+    await enter('Someone');
+    const before = await today();
+    code = otherCode;
+    url = roomUrl(code);
+    const host = await enter('Someone');
+    const guest = await enter('Never seen');
+    host.start();
+    await guest.waitFor({ event: 'snapshot', data: expect.anything() });
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    for (const { socket } of [host, guest]) socket.close();
+    await expect.poll(adminRoom).toBeUndefined();
+
+    const after = await today();
+    expect(after.players - before.players).toBe(1);
+    expect(after.rooms - before.rooms).toBe(1);
+    expect(after.matches - before.matches).toBe(1);
+    // The two names and the start. Other tests' players may still send something.
+    expect(after.messages - before.messages).toBeGreaterThanOrEqual(3);
+    expect(after.awakeMs - before.awakeMs).toBeGreaterThan(400);
+    expect(after.playedMs - before.playedMs).toBeGreaterThan(1.5 * (after.awakeMs - before.awakeMs));
+    expect(after.peak).toBeGreaterThanOrEqual(2);
   });
 
   it('adds bots for the manager only, and they make room for people', async () => {

@@ -4,9 +4,11 @@ import {
   ROOM,
   findMap,
   readRoom,
+  type AdminRoom,
   type BotLevel,
   type Character,
   type ClientMessage,
+  type Counts,
   type Mode,
   type Room,
   type RoomPlayer,
@@ -44,6 +46,8 @@ interface Kept {
   botLevel?: BotLevel;
   /** The creator's `key`. They are the manager whenever they are here. */
   creator?: string;
+  /** The `key` of everyone the admin removed. They can't come back. */
+  removed?: string[];
   /** When the manager's timer starts the match. */
   startsAt?: number;
   /** When to forget all this. Only set while nobody is here. */
@@ -82,6 +86,8 @@ export class GameRoom extends DurableObject<Env> {
   private timer?: ReturnType<typeof setInterval>;
   private lastUpdate = 0;
   private lastReport = 0;
+  /** Since the last report. */
+  private counts = noCounts();
   /** Always the same one, because only calls through one stub arrive in order. */
   private lobby = this.env.LOBBY.getByName(LOBBY_NAME);
 
@@ -127,6 +133,7 @@ export class GameRoom extends DurableObject<Env> {
     const message = readMessage(raw);
     const player = this.players.get(socket);
     if (player) this.heard.set(socket, Date.now());
+    this.counts.messages++;
     switch (message?.event) {
       case 'join': {
         const room = this.asked.get(socket);
@@ -213,8 +220,37 @@ export class GameRoom extends DurableObject<Env> {
     for (const socket of sockets) turnAway(socket, 'closed');
   }
 
+  /** For the admin panel. */
+  details(): AdminRoom | undefined {
+    if (!this.kept || this.players.size === 0) return undefined;
+    const { mapId, mode, isPublic, password } = this.kept;
+    return {
+      code: this.ctx.id.name!,
+      mapId,
+      mode,
+      isPublic,
+      locked: password !== '',
+      playing: this.world !== undefined,
+      bots: this.bots().length,
+      players: [...this.players.values()].map(({ id, name }) => ({ id, name })),
+    };
+  }
+
+  /** Throws a player out for as long as the room is remembered. Like `close`, it doesn't check who asks. */
+  remove(playerId: string): void {
+    for (const [socket, { id, key }] of [...this.players]) {
+      if (id !== playerId) continue;
+      if (key !== undefined) this.keep({ ...this.kept!, removed: [...new Set(this.kept!.removed).add(key)] });
+      this.leave(socket);
+      turnAway(socket, 'removed');
+    }
+  }
+
   private enter(socket: WebSocket, { mapId, mode, isPublic }: Room, password: string): void {
-    if (!this.kept) this.keep({ password, mapId, mode, isPublic });
+    if (!this.kept) {
+      this.keep({ password, mapId, mode, isPublic });
+      this.counts.rooms++;
+    }
     const kept = this.kept!;
     if (kept.password !== password) {
       send(socket, { event: 'locked', data: { wrong: true } });
@@ -277,8 +313,14 @@ export class GameRoom extends DurableObject<Env> {
   }
 
   private rename(socket: WebSocket, player: Player, { name, key }: { name: string; key: string }): void {
+    const isNew = player.key === undefined;
     Object.assign(player, { name, key });
     attach(socket, { player });
+    if (this.kept!.removed?.includes(key)) {
+      this.remove(player.id);
+      return;
+    }
+    if (isNew) this.report(key);
     const [first] = this.players.values();
     if (!this.kept!.creator && player === first) this.keep({ ...this.kept!, creator: key });
     if (this.isCreator(player)) send(socket, { event: 'creator', data: {} });
@@ -325,6 +367,7 @@ export class GameRoom extends DurableObject<Env> {
     const { mapId, mode } = this.kept!;
     this.keep({ ...this.kept!, startsAt: undefined });
     this.world = new World(findMap(mapId)!, mode);
+    this.counts.matches++;
     for (const [socket, player] of this.players) this.join(this.world, socket, player);
     this.updateBots(this.world);
     this.sentMatch = '';
@@ -363,10 +406,15 @@ export class GameRoom extends DurableObject<Env> {
   private update(): void {
     const world = this.world!;
     const now = performance.now();
-    world.advance((now - this.lastUpdate) / 1000);
+    const passed = now - this.lastUpdate;
+    world.advance(passed / 1000);
     this.lastUpdate = now;
+    this.counts.awakeMs += passed;
+    this.counts.playedMs += passed * this.players.size;
     if (world.ended) {
       this.endMatch();
+      // Now, because the counts are lost when the room goes to sleep.
+      this.report();
       this.broadcastLobby();
       return;
     }
@@ -425,14 +473,15 @@ export class GameRoom extends DurableObject<Env> {
     return coats.find((coat) => !taken.has(coat)) ?? wish;
   }
 
-  /** Tells the main page about a public room. */
-  private report(): void {
+  /** Tells the main page about a public room, and the admin panel about any. `key` is from a player who just came. */
+  private report(key?: string): void {
     const { isPublic, mapId, mode } = this.kept!;
-    if (!isPublic) return;
     this.lastReport = Date.now();
+    const { counts } = this;
+    this.counts = noCounts();
     const code = this.ctx.id.name!;
     this.ctx.waitUntil(
-      this.lobby.report({ code, mapId, mode, players: this.players.size }).catch((error: unknown) => {
+      this.lobby.report({ code, mapId, mode, isPublic, players: this.players.size }, counts, key).catch((error: unknown) => {
         // The game goes on, and the next report needs a new stub.
         console.error('The lobby did not answer', error);
         this.lobby = this.env.LOBBY.getByName(LOBBY_NAME);
@@ -465,11 +514,15 @@ export class GameRoom extends DurableObject<Env> {
   }
 }
 
+function noCounts(): Counts {
+  return { rooms: 0, matches: 0, playedMs: 0, awakeMs: 0, messages: 0 };
+}
+
 function attach(socket: WebSocket, attached: Attached): void {
   socket.serializeAttachment(attached);
 }
 
-function turnAway(socket: WebSocket, event: 'full' | 'closed'): void {
+function turnAway(socket: WebSocket, event: 'full' | 'closed' | 'removed'): void {
   send(socket, { event, data: {} });
   socket.close();
 }

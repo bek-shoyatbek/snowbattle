@@ -152,8 +152,8 @@ export function App() {
         <div className="overlay blocking" role="status">
           <h1>Snowbattle</h1>
           <p className="with-icon">
-            <Icon name="delete" />
-            Room closed
+            <Icon name={closed === 'closed' ? 'delete' : 'leave'} />
+            {closed === 'closed' ? 'Room closed' : 'You were removed'}
           </p>
           <div className="room-menu">
             <ExitButton />

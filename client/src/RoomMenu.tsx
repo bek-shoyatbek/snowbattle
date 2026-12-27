@@ -207,7 +207,7 @@ export function PasswordForm({ room, wrong }: { room: Room; wrong: boolean }) {
   );
 }
 
-function MapName({ id }: { id: string }) {
+export function MapName({ id }: { id: string }) {
   return (
     <span className="with-icon">
       {isIcon(id) && <Icon name={id} />}
@@ -217,7 +217,7 @@ function MapName({ id }: { id: string }) {
 }
 
 /** An older server sends no mode, as a deploy puts the page online first. */
-function ModeIcon({ mode = 'simple' }: { mode?: Mode }) {
+export function ModeIcon({ mode = 'simple' }: { mode?: Mode }) {
   return (
     <span role="img" aria-label={`${MODES[mode].name} mode`}>
       <Icon name={MODES[mode].icon} />

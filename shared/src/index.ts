@@ -1,3 +1,4 @@
+export * from './admin.js';
 export * from './character.js';
 export * from './config.js';
 export { CELL, explore } from './explore.js';

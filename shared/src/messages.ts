@@ -80,6 +80,8 @@ export interface ServerEvents {
   creator: Record<string, never>;
   /** The room was deleted. The server then disconnects. Also sent instead of `welcome` to whoever comes later. */
   closed: Record<string, never>;
+  /** The admin removed this player from the room. The server then disconnects, also whenever they come back. */
+  removed: Record<string, never>;
   /** Sent to everyone in the same game when one of them connects or disconnects. */
   online: { count: number };
   /** Answers a `ping`. */

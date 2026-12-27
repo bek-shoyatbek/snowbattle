@@ -7,6 +7,8 @@ export interface Env {
   ROOMS: DurableObjectNamespace<GameRoom>;
   /** Only the object named `LOBBY_NAME` is used. */
   LOBBY: DurableObjectNamespace<Lobby>;
+  /** Opens the admin panel. A secret in Cloudflare, and in `.env` on a computer. */
+  ADMIN_KEY?: string;
 }
 
 export const LOBBY_NAME = 'lobby';

@@ -1,0 +1,243 @@
+:root {
+  color-scheme: light;
+  font-family: system-ui, sans-serif;
+  color: #14344a;
+  background: #e9f3f9;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+h1 {
+  margin: 0 auto 0 0;
+  font-size: 24px;
+}
+
+h2 {
+  margin: 28px 0 10px;
+  font-size: 17px;
+}
+
+.icon {
+  display: block;
+  width: 1.3em;
+  height: 1.3em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.card {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #fff;
+}
+
+button,
+input {
+  box-sizing: border-box;
+  min-height: 44px;
+  border: 0;
+  border-radius: 8px;
+  font: inherit;
+}
+
+button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 44px;
+  padding: 0 12px;
+  background: #14344a;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+header button,
+.people button {
+  background: none;
+  color: inherit;
+}
+
+button.danger {
+  margin-left: auto;
+  background: #c23a2e;
+}
+
+form {
+  display: flex;
+  gap: 8px;
+  max-width: 420px;
+}
+
+input {
+  flex: 1;
+  min-width: 0;
+  padding: 0 12px;
+  /* Smaller text makes iPhones zoom in. */
+  font-size: 16px;
+}
+
+.problem {
+  color: #b02a20;
+  font-weight: 600;
+}
+
+ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.rooms {
+  display: grid;
+  gap: 10px;
+}
+
+.facts,
+.people {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.people {
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.people li {
+  display: flex;
+  align-items: center;
+  padding-left: 14px;
+  border-radius: 22px;
+  background: #e9f3f9;
+}
+
+.limit {
+  display: grid;
+  grid-template-columns: 6.5em 1fr 3em;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.limit meter {
+  width: 100%;
+  height: 18px;
+}
+
+.limit strong {
+  text-align: right;
+}
+
+small,
+figcaption,
+.ends {
+  color: #4d6676;
+}
+
+.charts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+  gap: 10px;
+  margin-bottom: 10px;
+}
+
+figcaption strong {
+  display: block;
+  color: #14344a;
+  font-size: 28px;
+}
+
+.columns {
+  display: flex;
+  height: 80px;
+  margin-top: 8px;
+  border-bottom: 1px solid #d5e0e7;
+}
+
+/* As high as the chart, so that days with small numbers are easy to point at. */
+.columns div {
+  flex: 1;
+  display: flex;
+  align-items: flex-end;
+  padding: 0 1px;
+}
+
+.columns i {
+  width: 100%;
+  border-radius: 4px 4px 0 0;
+  background: #84b9f3;
+}
+
+.columns .shown {
+  background: #eef4f8;
+}
+
+.columns .shown i {
+  background: #257de0;
+}
+
+.ends {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 4px;
+  font-size: 12px;
+}
+
+details {
+  overflow-x: auto;
+}
+
+summary {
+  cursor: pointer;
+}
+
+table {
+  width: 100%;
+  margin-top: 10px;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+
+th,
+td {
+  padding: 6px 8px;
+  text-align: right;
+  white-space: nowrap;
+}
+
+th:first-child {
+  text-align: left;
+}
+
+.spinner::before {
+  content: '…';
+}
