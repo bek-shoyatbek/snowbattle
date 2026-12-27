@@ -4,6 +4,8 @@ import { findMap } from './maps/index.js';
 export const ROOM = {
   /** One for every spawn. */
   maxPlayers: 8,
+  /** They give up their places when more people come. */
+  maxBots: 7,
   /** Maps to choose from when making a room. A link can also name any other map. */
   mapIds: ['forest', 'house', 'castle', 'village'],
   maxPasswordLength: 32,

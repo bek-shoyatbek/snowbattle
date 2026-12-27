@@ -137,6 +137,7 @@ export function App() {
           lobby={lobby}
           playerId={playerId}
           onStart={(seconds) => game.current!.startMatch(seconds)}
+          onBots={(count) => game.current!.setBots(count)}
         >
           {characterButton}
         </Lobby>
@@ -186,7 +187,7 @@ export function App() {
         <div className="overlay blocking dressing">
           <CharacterPicker
             character={self?.character ?? savedCharacter()}
-            takenCoats={players.filter((player) => player !== self).map(({ character }) => character.coat)}
+            takenCoats={players.filter((player) => player !== self && !player.bot).map(({ character }) => character.coat)}
             // A new name loads the page again, which would throw a player out of a match.
             name={room ? undefined : playerName}
             onDone={(character, name) => {

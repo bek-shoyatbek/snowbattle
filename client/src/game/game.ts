@@ -94,6 +94,8 @@ export interface Game {
   sendCharacter(): void;
   /** Only works for the manager. `null` stops the timer. */
   startMatch(seconds: number | null): void;
+  /** How many bots play. Only works for the manager. */
+  setBots(count: number): void;
   /** Stops the game and cleans up. */
   stop(): void;
 }
@@ -327,6 +329,7 @@ export function startGame(
   return {
     sendCharacter,
     startMatch: (seconds) => connection.send({ event: 'start', data: { seconds } }),
+    setBots: (count) => connection.send({ event: 'bots', data: { count } }),
     stop,
   };
 }

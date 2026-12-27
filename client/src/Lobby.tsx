@@ -10,16 +10,18 @@ interface Props {
   lobby: LobbyStatus;
   playerId: string;
   onStart(seconds: number | null): void;
+  onBots(count: number): void;
   /** More buttons, next to the link. */
   children: ReactNode;
 }
 
 /** What is on screen before a match, around the players that `lineup.ts` draws. */
-export function Lobby({ room, mode, lobby, playerId, onStart, children }: Props) {
+export function Lobby({ room, mode, lobby, playerId, onStart, onBots, children }: Props) {
   const { managerId, players, startsAt } = lobby;
+  const bots = players.filter(({ bot }) => bot).length;
   return (
     <div className="lobby">
-      <Invite room={room} mode={mode} online={players.length} full={false}>
+      <Invite room={room} mode={mode} online={players.length - bots} full={false}>
         {children}
       </Invite>
       <div className="start">
@@ -48,6 +50,30 @@ export function Lobby({ room, mode, lobby, playerId, onStart, children }: Props)
                 <Icon name="close" />
               </button>
             )}
+            <div className="bots" role="group" aria-label="Bots">
+              <button
+                type="button"
+                className="light"
+                aria-label="Remove a bot"
+                disabled={bots === 0}
+                onClick={() => onBots(bots - 1)}
+              >
+                <Icon name="minus" />
+              </button>
+              <span className="with-icon" role="status" aria-label={`Bots: ${bots}`}>
+                <Icon name="bot" />
+                {bots}
+              </span>
+              <button
+                type="button"
+                className="light"
+                aria-label="Add a bot"
+                disabled={players.length >= ROOM.maxPlayers}
+                onClick={() => onBots(bots + 1)}
+              >
+                <Icon name="plus" />
+              </button>
+            </div>
           </div>
         ) : (
           startsAt === undefined && (

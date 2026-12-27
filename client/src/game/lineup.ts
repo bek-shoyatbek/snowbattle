@@ -58,7 +58,7 @@ export class Lineup {
       tag.remove();
       this.members.delete(id);
     }
-    for (const { id, character, name } of players) {
+    for (const { id, bot, character, name } of players) {
       let member = this.members.get(id);
       const look = JSON.stringify(character);
       if (member?.look !== look) {
@@ -70,7 +70,11 @@ export class Lineup {
       }
       const { tag } = member;
       tag.className = id === this.playerId ? 'you' : '';
-      tag.innerHTML = id === managerId ? `<span role="img" aria-label="Manager">${iconSvg('crown')}</span>` : '';
+      tag.innerHTML = bot
+        ? `<span role="img" aria-label="Bot">${iconSvg('bot')}</span>`
+        : id === managerId
+          ? `<span class="manager" role="img" aria-label="Manager">${iconSvg('crown')}</span>`
+          : '';
       const text = document.createElement('span');
       text.className = 'name';
       text.textContent = name;

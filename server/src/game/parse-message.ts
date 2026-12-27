@@ -38,6 +38,13 @@ export function parseStart(body: unknown): ClientEvents['start'] | undefined {
   return seconds >= 0 && seconds <= MAX_START_SECONDS ? { seconds } : undefined;
 }
 
+export function parseBots(body: unknown): ClientEvents['bots'] | undefined {
+  if (!isRecord(body)) return undefined;
+  const { count } = body;
+  if (typeof count !== 'number' || !Number.isInteger(count)) return undefined;
+  return count >= 0 && count <= ROOM.maxBots ? { count } : undefined;
+}
+
 export function parseCharacter(body: unknown): ClientEvents['character'] | undefined {
   const character = isRecord(body) ? readCharacter(body.character) : undefined;
   return character && { character };

@@ -39,9 +39,14 @@ export function MatchResult({ match, playerId }: Props) {
 function Scores({ scores, playerId }: { scores: Score[]; playerId: string }) {
   return (
     <ol className="scores">
-      {scores.map(({ id, character, name, points }) => (
+      {scores.map(({ id, bot, character, name, points }) => (
         <li key={id} className={id === playerId ? 'you' : undefined}>
           <span className="coat" style={{ background: LOOKS.coat[character?.coat] }} />
+          {bot && (
+            <span role="img" aria-label="Bot">
+              <Icon name="bot" />
+            </span>
+          )}
           <span className="name">{name}</span>
           <span className="points">{points}</span>
         </li>

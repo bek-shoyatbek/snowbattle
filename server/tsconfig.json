@@ -2,8 +2,9 @@
   "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "module": "nodenext",
+    "resolveJsonModule": true,
     "moduleResolution": "nodenext",
-    "lib": ["ES2023"],
+    "lib": ["ES2024"],
     "types": ["node", "@cloudflare/workers-types"],
     "noEmit": true
   },

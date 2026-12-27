@@ -330,6 +330,43 @@ describe('rooms', () => {
     expect(await managerSeenBy(early, 2)).toBe('Host');
   });
 
+  it('adds bots for the manager only, and they make room for people', async () => {
+    const host = await enter('Host');
+    const guest = await enter('Guest');
+    const setBots = (player: TestPlayer, count: unknown) => player.send({ event: 'bots', data: { count } });
+    const bots = (event: 'lobby' | 'match') => () => {
+      const message = host.received.findLast((one) => one.event === event);
+      const players = message?.event === 'lobby' ? message.data.players : message?.event === 'match' ? message.data.scores : [];
+      return players.filter(({ bot }) => bot).length;
+    };
+    setBots(guest, 3);
+    for (const count of [-1, 0.5, ROOM.maxBots + 1, '1', undefined]) setBots(host, count);
+    host.send({ event: 'ping', data: {} });
+    await host.waitFor({ event: 'pong', data: {} });
+    expect(bots('lobby')()).toBe(0);
+
+    setBots(host, ROOM.maxBots);
+    await expect.poll(bots('lobby')).toBe(ROOM.maxPlayers - 2);
+    // They are not counted as people.
+    expect(host.received.findLast(({ event }) => event === 'online')).toEqual({ event: 'online', data: { count: 2 } });
+    const third = await enter('Third');
+    await expect.poll(bots('lobby')).toBe(ROOM.maxPlayers - 3);
+
+    host.start();
+    await expect.poll(bots('match')).toBe(ROOM.maxPlayers - 3);
+    const late = new TestPlayer(url);
+    await late.waitFor(started);
+    await expect.poll(bots('match')).toBe(ROOM.maxPlayers - 4);
+    late.socket.close();
+    await expect.poll(bots('match')).toBe(ROOM.maxPlayers - 3);
+
+    // Without people the match ends, so that bots never play on their own.
+    for (const { socket } of [host, guest, third]) socket.close();
+    await expect.poll(() => host.socket.readyState).toBe(WebSocket.CLOSED);
+    const back = await enter('Host');
+    expect(back.received).not.toContainEqual(started);
+  });
+
   it('answers a ping and ignores invalid messages', async () => {
     const player = new TestPlayer(url);
     await player.waitFor({ event: 'online', data: { count: 1 } });

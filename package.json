@@ -13,6 +13,7 @@
     "deploy": "pnpm --filter @snowbattle/server run deploy",
     "deploy:staging": "pnpm --filter @snowbattle/server run deploy --env staging",
     "test": "pnpm --filter @snowbattle/shared build && pnpm -r test",
+    "paths": "pnpm --filter @snowbattle/shared build && pnpm --filter @snowbattle/server exec vitest run src/game/paths.spec.ts --update",
     "typecheck": "pnpm --filter @snowbattle/shared build && pnpm -r typecheck",
     "lint": "oxlint client server shared"
   },

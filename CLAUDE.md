@@ -4,7 +4,7 @@ Online multiplayer action game in the web browser. Think Counter-Strike, but the
 
 ## Status
 
-Players can join, look around in first person, run, jump, sit down, climb stairs, throw snowballs and knock each other out. Everyone plays against everyone for points, and the best player wins the match. All playing happens in rooms, where players wait in a lobby until the manager starts the match. The main page makes rooms and lists the public ones. Players log in with only a name. There are no teams yet, and players can walk through each other.
+Players can join, look around in first person, run, jump, sit down, climb stairs, throw snowballs and knock each other out. Everyone plays against everyone for points, and the best player wins the match. All playing happens in rooms, where players wait in a lobby until the manager starts the match. The main page makes rooms and lists the public ones. Players log in with only a name. The manager can add bots, which the computer plays. There are no teams yet, and players can walk through each other.
 
 ## Commands
 
@@ -15,6 +15,7 @@ Run these from the root of the project.
 - To play on a map that the main page doesn't offer, change the end of a room link to `&map=<id>`, such as `practice`, before anyone is in the room.
 - `PHONE=1 pnpm dev`: the same, and phones on the same Wi-Fi can open the "Network" address it prints
 - `pnpm test`: all tests
+- `pnpm paths`: work out the bots' paths again, after moving anything on a map
 - `pnpm typecheck`, `pnpm lint`, `pnpm build`
 
 ## Layout
@@ -74,6 +75,17 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - `client/src/game/lineup.ts` draws the waiting players with `createFigure`, and their names as HTML. `client/src/Lobby.tsx` has the buttons. Where they stand on a map is in `STAGES` (`client/src/game/maps/index.ts`), and a map without one uses its first spawn.
 - Screens held upright show three players next to each other, and the others on steps behind them.
 - A match starts without a click only where the browser allows it. Everyone else gets the Play button first.
+
+## Bots
+
+- `server/src/game/bot.ts` plays one bot. It gets the same snapshots as people and answers with the same input steps, so movement, reloading, hits and gun mode need nothing extra. It runs inside `World` and sends no messages.
+- How good bots are is in `SKILL` there: how far they see, how fast they react and turn, how much they miss and how long they wait between throws.
+- Bots walk along `server/src/game/paths.json`, which `build-paths.ts` works out from the solid boxes of every map by trying the real movement. A test fails when it no longer fits the maps. `pnpm paths` makes it again. Never edit it by hand.
+- The manager picks how many there are in the lobby (`bots` message). The room keeps that number, and `botsFor` in `bots.ts` gives as many as people leave places for. So they go when a room fills up, also during a match, and come back when people leave.
+- People choose coats first, and a bot whose coat is taken changes its own.
+- Everywhere that shows players marks bots with an icon (`bot` in `RoomPlayer`). They don't count in `online` or on the main page.
+- A match ends when the last person leaves, so bots never use up the daily limits on their own.
+- Bots decide 7 times a second and only walk, turn and throw in between, because the free plan stops rooms that compute too much. Check the time a match takes before making them cleverer.
 
 ## Rooms
 
@@ -165,6 +177,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - Three hits knock a player out for 3 seconds. Making 5 new snowballs takes 2 seconds, and starts with R or when they run out.
 - A room has up to 8 players, and whoever makes it picks the map. Rooms are private unless their maker chooses public.
 - In gun mode a rock comes after 3 hits (takes 2 hearts), fire after 6 (takes 1, then burns 2 more in 2 seconds) and a bomb after 10 (takes 2 from everyone within 3 m). A knockout costs one upgrade, and a new match starts everyone from plain snowballs.
+- A room has up to 7 bots, all equally good, and new rooms have none. Only the manager adds or removes them, in the lobby. They miss a bit more than half of their throws and react after 0.7 seconds.
 - Running is 7 m/s, normal speed 5.5 and sitting 2.5. There is no stamina. Computers hold Shift to run and C to sit. It is not Ctrl, because Ctrl+W closes the tab.
 - A hit gives 10 points and a knockout 20 more. A match lasts 3 minutes, with a 10 second break.
 - The server decides movement, hits, knockouts and points. The client sends player input and draws the result, so a modified client can't cheat by claiming hits.

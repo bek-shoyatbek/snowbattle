@@ -28,6 +28,8 @@ export interface ClientEvents {
   character: { character: Character };
   /** Only from the manager, before a match. Starts it in this many seconds, or `null` stops the timer. */
   start: { seconds: number | null };
+  /** Only from the manager, before a match. How many bots play, see `ROOM.maxBots`. */
+  bots: { count: number };
   /** What the player did, one entry per movement step, oldest first. */
   input: { steps: InputStep[] };
 }
@@ -60,7 +62,7 @@ export interface ServerEvents {
     managerId: string;
     /** Milliseconds until the match starts by itself, or `null` without a timer. */
     startsIn: number | null;
-    /** Everyone in the room, in the order they came. */
+    /** Everyone in the room, in the order they came, and then the bots. */
     players: RoomPlayer[];
   };
   /** The match starts, or the player joins a running one. `yaw` is where to look first. */
@@ -117,6 +119,8 @@ export interface ServerEvents {
 export interface RoomPlayer {
   id: string;
   name: string;
+  /** True when the computer plays it. */
+  bot: boolean;
   /** Nobody else in the room has the same coat, so it may not be the one they asked for. */
   character: Character;
 }

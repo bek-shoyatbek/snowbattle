@@ -21,6 +21,8 @@ import {
   type Splat,
   type Vec3,
 } from '@snowbattle/shared';
+import { Bot } from './bot.js';
+import { PathFinder } from './paths.js';
 
 /** Most time a player can catch up on at once after their connection stalls. */
 const MAX_CATCH_UP_SECONDS = 0.5;
@@ -33,6 +35,8 @@ const LOWEST_Y = -20;
 
 interface Player {
   name: string;
+  /** Set when the computer plays it. */
+  bot?: Bot;
   character: Character;
   move: MoveState;
   yaw: number;
@@ -74,6 +78,8 @@ export class World {
   /** Where snowballs landed during the last `advance`. */
   private splats: Splat[] = [];
   private nextSpawn = 0;
+  /** Only made once there is a bot. */
+  private paths?: PathFinder;
   /** Seconds until the match ends or, when it is over, until the break ends. */
   private matchLeft: number = MATCH.seconds;
   private matchOver = false;
@@ -107,6 +113,24 @@ export class World {
     return { yaw: spawn.yaw };
   }
 
+  /** Puts a player that the computer plays on a spawn. */
+  addBot(id: string, name: string, character: Character): void {
+    this.addPlayer(id, name, character);
+    this.paths ??= new PathFinder(this.map.id);
+    this.players.get(id)!.bot = new Bot(this.map, this.paths);
+  }
+
+  /** Removes all bots but these. */
+  keepBots(ids: readonly string[]): void {
+    for (const [id, { bot }] of this.players) {
+      if (bot && !ids.includes(id)) this.players.delete(id);
+    }
+  }
+
+  has(id: string): boolean {
+    return this.players.has(id);
+  }
+
   removePlayer(id: string): void {
     this.players.delete(id);
   }
@@ -130,6 +154,7 @@ export class World {
     // Before the players, so a new snowball is seen in the hand at least once.
     this.moveSnowballs(seconds);
     for (const [id, player] of this.players) {
+      if (player.bot) this.receive(id, player.bot.act(this.snapshotFor(id, 0)!, seconds));
       this.burn(player, seconds);
       if (player.outFor > 0) {
         this.sitOut(player, seconds);
@@ -188,9 +213,10 @@ export class World {
 
   match(): ServerEvents['match'] {
     const scores = [...this.players]
-      .map(([id, { name, character, points, knockouts }]) => ({
+      .map(([id, { name, bot, character, points, knockouts }]) => ({
         id,
         name,
+        bot: bot !== undefined,
         character,
         points,
         knockouts,

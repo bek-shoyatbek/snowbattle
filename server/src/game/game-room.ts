@@ -12,8 +12,9 @@ import {
   type ServerMessage,
 } from '@snowbattle/shared';
 import { LOBBY_NAME, type Env } from '../env.js';
+import { botsFor } from './bots.js';
 import { REPORT_EVERY_MS } from './lobby.js';
-import { parseCharacter, parseInput, parseJoin, parseName, parseStart } from './parse-message.js';
+import { parseBots, parseCharacter, parseInput, parseJoin, parseName, parseStart } from './parse-message.js';
 import { World } from './world.js';
 
 const UPDATES_PER_SECOND = 30;
@@ -34,6 +35,8 @@ interface Kept {
   mapId: string;
   mode: Mode;
   isPublic: boolean;
+  /** How many bots the manager wants. Fewer play while there is no place for them. */
+  bots?: number;
   /** The creator's `key`. They are the manager whenever they are here. */
   creator?: string;
   /** When the manager's timer starts the match. */
@@ -43,7 +46,7 @@ interface Kept {
 }
 
 /** Kept with the socket, because the room forgets everything else when it sleeps. */
-interface Player extends RoomPlayer {
+interface Player extends Omit<RoomPlayer, 'bot'> {
   /** The lowest from 1 that nobody else has. It is only for calling them "Player 2". */
   number: number;
   /** Missing until the player has sent their name. */
@@ -135,6 +138,13 @@ export class GameRoom extends DurableObject<Env> {
         if (start && !this.world && player && player === this.manager()) this.startIn(start.seconds);
         break;
       }
+      case 'bots': {
+        const bots = parseBots(message.data);
+        if (!bots || this.world || !player || player !== this.manager()) break;
+        this.keep({ ...this.kept!, bots: bots.count });
+        this.broadcastLobby();
+        break;
+      }
       case 'character': {
         const dressed = parseCharacter(message.data);
         if (player && dressed) this.dress(socket, player, dressed.character);
@@ -205,8 +215,12 @@ export class GameRoom extends DurableObject<Env> {
 
     send(socket, { event: 'welcome', data: { playerId: player.id, mapId: kept.mapId, mode: kept.mode } });
     this.broadcastOnline();
-    if (this.world) this.join(this.world, socket, player);
-    else this.broadcastLobby();
+    if (this.world) {
+      this.updateBots(this.world);
+      this.join(this.world, socket, player);
+    } else {
+      this.broadcastLobby();
+    }
     this.report();
   }
 
@@ -224,7 +238,8 @@ export class GameRoom extends DurableObject<Env> {
       return;
     }
     this.broadcastOnline();
-    if (!this.world) this.broadcastLobby();
+    if (this.world) this.updateBots(this.world);
+    else this.broadcastLobby();
   }
 
   private waitEmpty(): void {
@@ -246,8 +261,12 @@ export class GameRoom extends DurableObject<Env> {
   private dress(socket: WebSocket, player: Player, character: Character): void {
     player.character = { ...character, coat: this.freeCoat(character.coat, player) };
     attach(socket, { player });
-    this.world?.dress(player.id, player.character);
-    if (!this.world) this.broadcastLobby();
+    if (this.world) {
+      this.world.dress(player.id, player.character);
+      this.updateBots(this.world);
+    } else {
+      this.broadcastLobby();
+    }
   }
 
   /**
@@ -274,6 +293,7 @@ export class GameRoom extends DurableObject<Env> {
     this.keep({ ...this.kept!, startsAt: undefined });
     this.world = new World(findMap(mapId)!, mode);
     for (const [socket, player] of this.players) this.join(this.world, socket, player);
+    this.updateBots(this.world);
     this.sentMatch = '';
     this.lastUpdate = performance.now();
     this.timer = setInterval(() => this.update(), 1000 / UPDATES_PER_SECOND);
@@ -281,6 +301,21 @@ export class GameRoom extends DurableObject<Env> {
 
   private join(world: World, socket: WebSocket, { id, name, character }: Player): void {
     send(socket, { event: 'start', data: world.addPlayer(id, name, character) });
+  }
+
+  private bots(): RoomPlayer[] {
+    const people = [...this.players.values()].map(({ character }) => character);
+    return botsFor(this.kept!.bots ?? 0, people);
+  }
+
+  /** Bots go when people need their places or coats, and come back when people leave. */
+  private updateBots(world: World): void {
+    const bots = this.bots();
+    world.keepBots(bots.map(({ id }) => id));
+    for (const { id, name, character } of bots) {
+      if (world.has(id)) world.dress(id, character);
+      else world.addBot(id, name, character);
+    }
   }
 
   private endMatch(): void {
@@ -379,7 +414,10 @@ export class GameRoom extends DurableObject<Env> {
       data: {
         managerId: this.manager().id,
         startsIn: startsAt === undefined ? null : Math.max(0, startsAt - Date.now()),
-        players: [...this.players.values()].map(({ id, name, character }) => ({ id, name, character })),
+        players: [
+          ...[...this.players.values()].map(({ id, name, character }) => ({ id, name, bot: false, character })),
+          ...this.bots(),
+        ],
       },
     });
   }

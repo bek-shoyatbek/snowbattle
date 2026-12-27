@@ -648,9 +648,28 @@ dialog .close {
   padding: 0 12px;
 }
 
+.lobby .bots {
+  display: flex;
+  align-items: center;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.lobby .bots .with-icon {
+  justify-content: center;
+  width: 60px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.lobby .bots button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 /* Above the timers, but next to the button that stops one. */
 @media (max-width: 480px) {
-  .lobby .room-menu .play:not(:nth-last-child(2)) {
+  .lobby .room-menu .play:not(:nth-last-child(3)) {
     flex-basis: 100%;
   }
 }
@@ -702,7 +721,7 @@ dialog .close {
   color: #fff;
 }
 
-.name-tags .icon {
+.name-tags .manager .icon {
   color: #edb21f;
   fill: currentColor;
 }
