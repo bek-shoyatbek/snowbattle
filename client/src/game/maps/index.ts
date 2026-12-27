@@ -1,6 +1,7 @@
-import type { GameMap } from '@snowbattle/shared';
+import { castleParts, forestParts, houseParts, villageParts, type Box, type GameMap } from '@snowbattle/shared';
 import type * as THREE from 'three';
 import { buildCastle } from './castle';
+import { drawings } from './drawings';
 import { buildForest } from './forest';
 import { buildHouse } from './house';
 import { buildPlainMap } from './plain';
@@ -15,6 +16,14 @@ const LOOKS: Record<string, (map: GameMap) => THREE.Object3D> = {
   house: buildHouse,
   castle: buildCastle,
   village: buildVillage,
+};
+
+/** What has drawings on it. Where they go follows from the walls. */
+export const PAINTED: Record<string, readonly Box[]> = {
+  forest: forestParts.snowWalls,
+  house: [...houseParts.outerWalls, ...houseParts.innerWalls],
+  castle: [...castleParts.walls, ...castleParts.towers, ...castleParts.snowWalls],
+  village: [...villageParts.largeWalls, ...villageParts.smallWalls, ...villageParts.snowWalls],
 };
 
 /**
@@ -38,5 +47,8 @@ export function stageOf(map: GameMap) {
 }
 
 export function buildMap(map: GameMap): THREE.Object3D {
-  return (LOOKS[map.id] ?? buildPlainMap)(map);
+  const scenery = (LOOKS[map.id] ?? buildPlainMap)(map);
+  const painted = PAINTED[map.id];
+  if (painted) scenery.add(drawings(painted, map.solids));
+  return scenery;
 }

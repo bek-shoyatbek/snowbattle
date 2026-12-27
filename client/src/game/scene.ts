@@ -1,5 +1,6 @@
 import type { GameMap } from '@snowbattle/shared';
 import * as THREE from 'three';
+import { createAnimals } from './animals';
 
 const SKY = 0xcfe6f3;
 const FLAKES = 800;
@@ -9,12 +10,12 @@ const SNOW_HEIGHT = 16;
 const COVER_CELL = 0.5;
 const COVER_CELLS = 200;
 
-/** The sky, light and falling snow that every map shares. */
+/** The sky, light, falling snow and animals that every map shares. */
 export interface Winter {
   scene: THREE.Scene;
-  /** Makes the snow stop at the roofs of `map`, so it does not fall indoors. */
+  /** Makes the snow stop at the roofs of `map`, so it does not fall indoors, and brings the animals there. */
   cover(map: GameMap): void;
-  /** Moves the snow, keeping it and the sharpest shadows around `centre`. */
+  /** Moves the animals and the snow, keeping it and the sharpest shadows around `centre`. */
   update(seconds: number, centre: THREE.Vector3): void;
 }
 
@@ -35,12 +36,14 @@ export function createWinter(shadowSize: number): Winter {
   scene.add(sun, sun.target, new THREE.HemisphereLight(0xdff1ff, 0xa9c0cf, 2));
 
   const flakes = createFlakes();
-  scene.add(flakes);
+  const animals = createAnimals();
+  scene.add(flakes, animals.group);
   const cover = new Float32Array(COVER_CELLS ** 2);
 
   return {
     scene,
     cover(map) {
+      animals.place(map);
       cover.fill(0);
       for (const { min, max } of map.solids) {
         for (let j = coverCell(min.z); j < coverCell(max.z); j++) {
@@ -52,6 +55,7 @@ export function createWinter(shadowSize: number): Winter {
       }
     },
     update(seconds, centre) {
+      animals.update(seconds);
       flakes.position.set(centre.x, 0, centre.z);
       moveFlakes(flakes, seconds, cover);
       // Whole metres, so that shadow edges do not shimmer while walking.
@@ -64,6 +68,7 @@ export function createWinter(shadowSize: number): Winter {
 /** Frees the GPU memory of everything inside `root`, and removes it. */
 export function dispose(root: THREE.Object3D): void {
   root.traverse((object) => {
+    if (object instanceof THREE.InstancedMesh) object.dispose();
     if (object instanceof THREE.Mesh || object instanceof THREE.Line || object instanceof THREE.Points) {
       object.geometry.dispose();
       for (const material of [object.material].flat()) material.dispose();
