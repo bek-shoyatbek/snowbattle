@@ -20,21 +20,31 @@ import {
   type ServerMessage,
 } from '@snowbattle/shared';
 import { WebSocket } from 'ws';
-import { parseInput, parsePing } from './parse-message.js';
+import { parseInput, parseJoin, parsePing } from './parse-message.js';
 import { World } from './world.js';
 
 const UPDATES_PER_SECOND = 30;
 /** Players whose browser stays silent for one to two of these are gone, such as a phone that went to sleep. */
 const CHECK_EVERY_MS = 10_000;
+/**
+ * How long an empty room keeps its password.
+ * shortcut: passwords are only in memory. After this, or a restart, the first
+ * player to return sets it again. Store them if rooms have to last longer.
+ */
+const KEEP_PASSWORD_MS = 24 * 60 * 60 * 1000;
 
-/** One running game, which is the open one or a room. It exists while someone is in it. */
+/** One running game, which is the open one or a room. It exists while someone is in it, or longer with a password. */
 interface Game {
   /** The room code, or undefined for the open game. */
   code: string | undefined;
+  /** Set by the first player, or empty when anyone with the link can join. */
+  password: string;
   world: World;
   players: Map<WebSocket, string>;
   /** The match as last sent, because only changes are sent. */
   sentMatch: string;
+  /** When the last player left. */
+  emptySince: number;
 }
 
 @WebSocketGateway({ path: WS_PATH })
@@ -47,6 +57,8 @@ export class GameGateway
   private readonly games = new Map<string | undefined, Game>();
   /** The game each player is in. */
   private readonly gameOf = new Map<WebSocket, Game>();
+  /** Who still has to send the password, and for which room. */
+  private readonly asked = new Map<WebSocket, Room>();
   /** Who answered since the last check. */
   private readonly awake = new WeakSet<WebSocket>();
   private timer?: NodeJS.Timeout;
@@ -57,7 +69,10 @@ export class GameGateway
     this.logger.log(`The open game is on "${this.openMap.name}"`);
     this.lastUpdate = performance.now();
     this.timer = setInterval(() => this.update(), 1000 / UPDATES_PER_SECOND);
-    this.checkTimer = setInterval(() => this.dropSilent(), CHECK_EVERY_MS);
+    this.checkTimer = setInterval(() => {
+      this.dropSilent();
+      this.forgetEmptyRooms();
+    }, CHECK_EVERY_MS);
   }
 
   onModuleDestroy(): void {
@@ -67,7 +82,29 @@ export class GameGateway
 
   handleConnection(socket: WebSocket, { url = '' }: IncomingMessage): void {
     const room = readRoom(new URLSearchParams(url.split('?')[1]));
-    const game = this.games.get(room?.code) ?? this.startGame(room);
+    if (room && (room.locked || this.games.get(room.code)?.password)) {
+      this.asked.set(socket, room);
+      this.send(socket, { event: 'locked', data: { wrong: false } });
+      return;
+    }
+    this.enter(socket, room, '');
+  }
+
+  @SubscribeMessage('join')
+  handleJoin(@ConnectedSocket() socket: WebSocket, @MessageBody() body: unknown): void {
+    const room = this.asked.get(socket);
+    const join = parseJoin(body);
+    if (!room || !join) return;
+    this.asked.delete(socket);
+    this.enter(socket, room, join.password);
+  }
+
+  private enter(socket: WebSocket, room: Room | undefined, password: string): void {
+    const game = this.games.get(room?.code) ?? this.startGame(room, password);
+    if (game.password !== password) {
+      this.send(socket, { event: 'locked', data: { wrong: true } });
+      return;
+    }
     if (room && game.players.size >= ROOM.maxPlayers) {
       this.send(socket, { event: 'full', data: {} });
       socket.close();
@@ -87,6 +124,7 @@ export class GameGateway
   }
 
   handleDisconnect(socket: WebSocket): void {
+    this.asked.delete(socket);
     const game = this.gameOf.get(socket);
     const playerId = game?.players.get(socket);
     if (!game || !playerId) return;
@@ -94,7 +132,8 @@ export class GameGateway
     game.players.delete(socket);
     game.world.removePlayer(playerId);
     this.logger.log(`Player ${playerId} disconnected`);
-    if (game.players.size === 0) this.games.delete(game.code);
+    game.emptySince = performance.now();
+    if (game.players.size === 0 && !game.password) this.games.delete(game.code);
     else this.broadcastOnline(game);
   }
 
@@ -112,9 +151,16 @@ export class GameGateway
     if (game && playerId && input) game.world.receive(playerId, input.steps);
   }
 
-  private startGame(room: Room | undefined): Game {
+  private startGame(room: Room | undefined, password: string): Game {
     const map = room ? findMap(room.mapId)! : this.openMap;
-    const game: Game = { code: room?.code, world: new World(map), players: new Map(), sentMatch: '' };
+    const game: Game = {
+      code: room?.code,
+      password,
+      world: new World(map),
+      players: new Map(),
+      sentMatch: '',
+      emptySince: 0,
+    };
     this.games.set(game.code, game);
     return game;
   }
@@ -123,7 +169,9 @@ export class GameGateway
     const now = performance.now();
     const seconds = (now - this.lastUpdate) / 1000;
     this.lastUpdate = now;
-    for (const game of this.games.values()) this.updateGame(game, seconds, now);
+    for (const game of this.games.values()) {
+      if (game.players.size > 0) this.updateGame(game, seconds, now);
+    }
   }
 
   private updateGame(game: Game, seconds: number, now: number): void {
@@ -150,6 +198,13 @@ export class GameGateway
         continue;
       }
       socket.ping();
+    }
+  }
+
+  private forgetEmptyRooms(): void {
+    const oldest = performance.now() - KEEP_PASSWORD_MS;
+    for (const { code, players, emptySince } of this.games.values()) {
+      if (players.size === 0 && emptySince < oldest) this.games.delete(code);
     }
   }
 

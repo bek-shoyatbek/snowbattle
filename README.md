@@ -12,7 +12,7 @@ An online multiplayer snowball fight in the browser. Like Counter-Strike, but on
 
 Early, but playable. Run around a snowy forest or a house in first person, throw snowballs and score the most points before the match ends.
 
-To play with friends, make a room and send them its link.
+To play with friends, make a room, with a password if you like, and send them its link.
 
 Play it at https://snowbattle.bekdev.uz.
 

@@ -9,6 +9,7 @@ import {
 } from '@snowbattle/shared';
 import * as THREE from 'three';
 import { connect } from '../net/connection';
+import { forgetPassword, savedPassword } from '../net/room';
 import { AimLine } from './aim-line';
 import { BattleSounds } from './battle-sounds';
 import { startControls } from './controls';
@@ -33,6 +34,8 @@ export interface GameStatus {
   connected: boolean;
   /** True while the room has no place left. The game keeps trying to get in. */
   full: boolean;
+  /** Set while the room waits for its password, or for a right one. */
+  locked?: 'asked' | 'wrong';
   online: number;
   /** Round trip time in milliseconds, or null before the first answer. */
   latency: number | null;
@@ -145,6 +148,18 @@ export function startGame(
         controls.pitch = 0;
         winter.cover(map);
         winter.scene.add(session.scenery, session.others.group, session.snowballs.group, session.aimLine.group);
+        break;
+      }
+      case 'locked': {
+        const password = savedPassword();
+        if (message.data.wrong) {
+          forgetPassword();
+          onStatus({ locked: 'wrong' });
+        } else if (password) {
+          connection.send({ event: 'join', data: { password } });
+        } else {
+          onStatus({ locked: 'asked' });
+        }
         break;
       }
       case 'full':

@@ -52,12 +52,15 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 ## Rooms
 
 - A room is only its link, `/?room=<code>&map=<id>` (`shared/src/room.ts`). The server starts the room when the first player connects and forgets it when the last one leaves, so a link keeps working later and after a deploy.
-- Anyone with the link can join. The first player's link decides the map.
+- Anyone with the link can join, unless the room has a password. The first player's link decides the map.
+- A password is optional and chosen when making the room. The link then ends in `&locked=1` but never holds the password. The server answers `locked`, and the client sends the password in `join`, one try for each connection.
+- The server keeps passwords only in memory, for 24 hours after the last player leaves (`KEEP_PASSWORD_MS` in the gateway). After that or a restart, the first player to come back sets it again.
+- The browser tab remembers the password it entered (`client/src/net/room.ts`), so reconnecting doesn't ask again.
 - Without a room in the link, players are in the open game, which has no player limit.
 - `ROOM` has the player limit and the maps to choose from. Every map there needs a spawn for each player.
 - The gateway keeps one `World` for each game. When a room is full it sends `full` and disconnects, and the client keeps trying until there is a place.
 - The gateway drops players whose browser stops answering within 20 seconds, so sleeping phones don't keep a place.
-- `client/src/RoomMenu.tsx` has the buttons and the link. On phones the link goes to the share sheet, without a text, because on iPhones Copy would then take the text and drop the link.
+- `client/src/RoomMenu.tsx` has the buttons, the link and the password form. On phones the link goes to the share sheet, without a text, because on iPhones Copy would then take the text and drop the link.
 
 ## Phones
 
@@ -109,7 +112,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - A line shows where a snowball will fly
 - Hits give points, and the player with the most points wins
 - Hosting: client on Cloudflare, server on Bek's Mac behind a Cloudflare Tunnel, deployed from GitHub
-- Players can make rooms and share them with friends
+- Players can make rooms and share them with friends, with a password if they like
 - Two maps to start with: a compact forest, and a house with obstacles and several floors
 
 ## Suggested defaults (not confirmed, change freely)

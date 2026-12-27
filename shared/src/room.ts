@@ -4,6 +4,7 @@ export const ROOM = {
   maxPlayers: 8,
   /** Maps to choose from when making a room. */
   mapIds: ['forest', 'house'],
+  maxPasswordLength: 32,
 } as const;
 
 const CODE_LENGTH = 8;
@@ -13,12 +14,15 @@ const CODE = new RegExp(`^[${CODE_LETTERS}]{${CODE_LENGTH}}$`);
 
 /**
  * Everything there is to know about a room is in its link, so the link keeps
- * working after everyone has left and after the server restarts.
+ * working after everyone has left and after the server restarts. Only a password
+ * is not in it, so that friends have to enter it.
  */
 export interface Room {
   code: string;
   /** Used by whoever comes first. Others get the map the room already plays. */
   mapId: string;
+  /** True when players need a password. */
+  locked: boolean;
 }
 
 /** Makes a room code from 8 random bytes. Knowing the code is what lets people in. */
@@ -27,8 +31,8 @@ export function roomCode(randomBytes: Uint8Array): string {
 }
 
 /** The part of a link after the `?`. The page and the WebSocket use the same. */
-export function roomQuery({ code, mapId }: Room): string {
-  return `room=${code}&map=${mapId}`;
+export function roomQuery({ code, mapId, locked }: Room): string {
+  return `room=${code}&map=${mapId}${locked ? '&locked=1' : ''}`;
 }
 
 /** Reads `roomQuery` back. Without a valid room it is undefined, which means the open game. */
@@ -36,5 +40,5 @@ export function readRoom(query: { get(name: string): string | null }): Room | un
   const code = query.get('room');
   if (!code || !CODE.test(code)) return undefined;
   const mapId = ROOM.mapIds.find((id) => id === query.get('map')) ?? ROOM.mapIds[0];
-  return { code, mapId };
+  return { code, mapId, locked: query.get('locked') !== null };
 }

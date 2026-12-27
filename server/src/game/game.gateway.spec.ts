@@ -80,12 +80,12 @@ describe('GameGateway', () => {
   });
 
   it('keeps a room apart from other rooms and the open game', async () => {
-    const room = (code: string) => new TestPlayer(`${url}?${roomQuery({ code, mapId: 'house' })}`);
+    const room = (code: string) => new TestPlayer(`${url}?${roomQuery({ code, mapId: 'house', locked: false })}`);
     const outsiders = [new TestPlayer(url), room('00000000')];
     const host = room('abcdefgh');
     await host.waitFor({ event: 'welcome', data: expect.objectContaining({ mapId: 'house' }) });
     // The room already plays a map, so another one in the link changes nothing.
-    const friend = new TestPlayer(`${url}?${roomQuery({ code: 'abcdefgh', mapId: 'forest' })}`);
+    const friend = new TestPlayer(`${url}?${roomQuery({ code: 'abcdefgh', mapId: 'forest', locked: false })}`);
     await friend.waitFor({ event: 'welcome', data: expect.objectContaining({ mapId: 'house' }) });
     for (const player of [host, friend]) {
       await player.waitFor({ event: 'online', data: { count: 2 } });
@@ -100,8 +100,36 @@ describe('GameGateway', () => {
     }
   });
 
+  it('only lets players with the password into a locked room, also after everyone left', async () => {
+    const join = async (password: string, locked = true) => {
+      const player = new TestPlayer(`${url}?${roomQuery({ code: 'abcdefgh', mapId: 'forest', locked })}`);
+      await player.waitFor({ event: 'locked', data: { wrong: false } });
+      player.send({ event: 'join', data: { password } });
+      return player;
+    };
+    const welcome = { event: 'welcome', data: expect.anything() };
+    const wrong = { event: 'locked', data: { wrong: true } };
+
+    const host = await join('snow');
+    await host.waitFor(welcome);
+    // Taking `locked` out of the link does not help, and a second try needs a new connection.
+    const stranger = await join('ice', false);
+    await stranger.waitFor(wrong);
+    stranger.send({ event: 'join', data: { password: 'snow' } });
+    const friend = await join('snow');
+    await friend.waitFor({ event: 'online', data: { count: 2 } });
+    expect(stranger.received).not.toContainEqual(welcome);
+
+    host.socket.close();
+    await friend.waitFor({ event: 'online', data: { count: 1 } });
+    friend.socket.close();
+    await expect.poll(() => friend.socket.readyState).toBe(WebSocket.CLOSED);
+    await (await join('ice')).waitFor(wrong);
+    await (await join('snow')).waitFor({ event: 'online', data: { count: 1 } });
+  });
+
   it('turns players away from a full room until someone leaves', async () => {
-    const roomUrl = `${url}?${roomQuery({ code: 'abcdefgh', mapId: 'forest' })}`;
+    const roomUrl = `${url}?${roomQuery({ code: 'abcdefgh', mapId: 'forest', locked: false })}`;
     const players = Array.from({ length: ROOM.maxPlayers }, () => new TestPlayer(roomUrl));
     for (const player of players) {
       await player.waitFor({ event: 'online', data: { count: ROOM.maxPlayers } });

@@ -11,6 +11,8 @@ import type { Snowball } from './snowball.js';
 export interface ClientEvents {
   /** Measures latency. The server echoes `sentAt` back in a `pong`. */
   ping: { sentAt: number };
+  /** Answers `locked`. Each connection gets one try. */
+  join: { password: string };
   /** What the player did, one entry per movement step, oldest first. */
   input: { steps: InputStep[] };
 }
@@ -33,6 +35,8 @@ export interface InputStep extends MoveInput {
 export interface ServerEvents {
   /** Sent once, when the player is in the game. `yaw` is where to look first. */
   welcome: { playerId: string; mapId: string; yaw: number };
+  /** Sent instead of `welcome` when the room needs a password, and again when that was `wrong`. */
+  locked: { wrong: boolean };
   /** Sent instead of `welcome` when the room has no place left. The server then disconnects. */
   full: Record<string, never>;
   /** Sent to everyone in the same game when one of them connects or disconnects. */

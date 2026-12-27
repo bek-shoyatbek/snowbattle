@@ -12,7 +12,9 @@ describe('room links', () => {
     for (let first = 0; first < 256; first += 8) {
       const code = roomCode(Uint8Array.from({ length: 8 }, (_, i) => first + i));
       for (const mapId of ROOM.mapIds) {
-        expect(read(roomQuery({ code, mapId }))).toEqual({ code, mapId });
+        for (const locked of [true, false]) {
+          expect(read(roomQuery({ code, mapId, locked }))).toEqual({ code, mapId, locked });
+        }
       }
     }
   });
@@ -21,7 +23,7 @@ describe('room links', () => {
     expect(read('map=house')).toBeUndefined();
     expect(read('room=short&map=house')).toBeUndefined();
     expect(read('room=ABCDEFGH&map=house')).toBeUndefined();
-    expect(read('room=abcdefgh&map=moon')).toEqual({ code: 'abcdefgh', mapId: ROOM.mapIds[0] });
+    expect(read('room=abcdefgh&map=moon')).toMatchObject({ code: 'abcdefgh', mapId: ROOM.mapIds[0] });
   });
 
   it('only offers maps that exist and have a spawn for everyone', () => {

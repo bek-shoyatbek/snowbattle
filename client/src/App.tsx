@@ -1,6 +1,6 @@
 import { SNOWBALL } from '@snowbattle/shared';
 import { useEffect, useRef, useState } from 'react';
-import { RoomMenu } from './RoomMenu';
+import { PasswordForm, RoomMenu } from './RoomMenu';
 import { MatchResult, Scoreboard } from './Scoreboard';
 import { INITIAL_STATUS, startGame } from './game/game';
 import { isTouchDevice } from './game/touch';
@@ -19,7 +19,7 @@ export function App() {
     [],
   );
 
-  const { connected, full, online, latency, playing } = status;
+  const { connected, full, locked, online, latency, playing } = status;
   const { carried, reloading, hits, knockouts, backIn, match, playerId } = status;
   return (
     <>
@@ -27,7 +27,7 @@ export function App() {
       <div className="hud">
         <p role="status">
           {connected && `${online} ${room ? 'in this room' : 'online'}`}
-          {!connected && (full ? 'This room is full. Waiting for a place…' : 'Connecting to the server…')}
+          {!connected && !locked && (full ? 'This room is full. Waiting for a place…' : 'Connecting to the server…')}
           {connected && latency !== null && `, ${latency} ms`}
         </p>
       </div>
@@ -51,7 +51,13 @@ export function App() {
         </div>
       )}
       {playing && !match.over && backIn === 0 && <div className="crosshair" />}
-      {!playing && (
+      {room && locked && (
+        <div className="overlay asking">
+          <h1>Snowbattle</h1>
+          <PasswordForm room={room} wrong={locked === 'wrong'} />
+        </div>
+      )}
+      {!playing && !locked && (
         <div className="overlay">
           <h1>Snowbattle</h1>
           {isTouchDevice() ? (

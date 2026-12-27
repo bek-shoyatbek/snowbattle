@@ -1,4 +1,4 @@
-import { MAX_STEPS_PER_MESSAGE, type ClientEvents, type InputStep } from '@snowbattle/shared';
+import { MAX_STEPS_PER_MESSAGE, ROOM, type ClientEvents, type InputStep } from '@snowbattle/shared';
 
 /*
  * Clients can send anything, so each message body is checked here before the
@@ -8,6 +8,13 @@ import { MAX_STEPS_PER_MESSAGE, type ClientEvents, type InputStep } from '@snowb
 export function parsePing(body: unknown): ClientEvents['ping'] | undefined {
   if (!isRecord(body) || !Number.isFinite(body.sentAt)) return undefined;
   return { sentAt: body.sentAt as number };
+}
+
+export function parseJoin(body: unknown): ClientEvents['join'] | undefined {
+  if (!isRecord(body) || typeof body.password !== 'string') return undefined;
+  const { password } = body;
+  if (password.length === 0 || password.length > ROOM.maxPasswordLength) return undefined;
+  return { password };
 }
 
 export function parseInput(body: unknown): ClientEvents['input'] | undefined {
