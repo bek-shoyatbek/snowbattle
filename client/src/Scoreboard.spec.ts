@@ -3,7 +3,7 @@ import { resultText } from './Scoreboard';
 
 const score = (id: string, points: number) => ({
   id,
-  number: Number(id),
+  character: { coat: 0, hatColor: 0, hat: 0, skin: 0 },
   name: `Player ${id}`,
   points,
   knockouts: 0,

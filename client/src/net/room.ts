@@ -1,6 +1,18 @@
-import { cleanName, readRoom, roomCode, roomQuery, type Mode, type Room } from '@snowbattle/shared';
+import {
+  LOOKS,
+  LOOK_NAMES,
+  cleanName,
+  readCharacter,
+  readRoom,
+  roomCode,
+  roomQuery,
+  type Character,
+  type Mode,
+  type Room,
+} from '@snowbattle/shared';
 
 const NAME_KEY = 'name';
+const CHARACTER_KEY = 'character';
 
 /** What this browser's player is called, or empty before they log in. */
 export const playerName = cleanName(localStorage.getItem(NAME_KEY) ?? '');
@@ -9,6 +21,26 @@ export const playerName = cleanName(localStorage.getItem(NAME_KEY) ?? '');
 export function logIn(name: string): void {
   localStorage.setItem(NAME_KEY, name);
   window.location.reload();
+}
+
+/** How this browser's player wants to look. The first time it is a surprise. */
+export function savedCharacter(): Character {
+  let saved: Character | undefined;
+  try {
+    saved = readCharacter(JSON.parse(localStorage.getItem(CHARACTER_KEY) ?? 'null'));
+  } catch {
+    // Not JSON, so it is replaced below.
+  }
+  if (saved) return saved;
+  const random = Object.fromEntries(
+    LOOK_NAMES.map((look) => [look, Math.floor(Math.random() * LOOKS[look].length)]),
+  ) as Character;
+  saveCharacter(random);
+  return random;
+}
+
+export function saveCharacter(character: Character): void {
+  localStorage.setItem(CHARACTER_KEY, JSON.stringify(character));
 }
 
 /** The room this page was opened for, or undefined on the main page. Nobody joins without a name. */

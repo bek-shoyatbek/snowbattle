@@ -1,5 +1,5 @@
 import { MAX_NAME_LENGTH, ROOM, cleanName, findMap, type Mode, type PublicRoom, type Room } from '@snowbattle/shared';
-import { useRef, useState, type InputHTMLAttributes } from 'react';
+import { useRef, useState, type InputHTMLAttributes, type ReactNode } from 'react';
 import { Icon, isIcon, type IconName } from './Icon';
 import { isTouchDevice } from './game/touch';
 import { logIn, openNewRoom, openRoom, playerName, roomLink, savedPassword } from './net/room';
@@ -145,7 +145,9 @@ export function PasswordForm({ room, wrong }: { room: Room; wrong: boolean }) {
           Join
         </button>
       </div>
-      <ExitButton />
+      <div className="row">
+        <ExitButton />
+      </div>
     </form>
   );
 }
@@ -206,8 +208,17 @@ function PasswordField(props: InputHTMLAttributes<HTMLInputElement>) {
   );
 }
 
+interface InviteProps {
+  room: Room;
+  mode: Mode;
+  online: number;
+  full: boolean;
+  /** Goes next to the exit button. */
+  children: ReactNode;
+}
+
 /** Shows the link of the room to send to friends. */
-export function Invite({ room, mode, online, full }: { room: Room; mode: Mode; online: number; full: boolean }) {
+export function Invite({ room, mode, online, full, children }: InviteProps) {
   const link = roomLink(room);
   const password = savedPassword();
   const field = useRef<HTMLInputElement>(null);
@@ -260,7 +271,10 @@ export function Invite({ room, mode, online, full }: { room: Room; mode: Mode; o
           <Icon name={canShare ? 'share' : copied ? 'check' : 'copy'} />
         </button>
       </div>
-      <ExitButton />
+      <div className="row">
+        {children}
+        <ExitButton />
+      </div>
     </div>
   );
 }

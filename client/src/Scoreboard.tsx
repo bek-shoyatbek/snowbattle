@@ -1,5 +1,4 @@
-import type { Score, ServerEvents } from '@snowbattle/shared';
-import { outfitOf } from './game/figure';
+import { LOOKS, type Score, type ServerEvents } from '@snowbattle/shared';
 
 const SHORT_LIST = 5;
 
@@ -32,12 +31,13 @@ export function MatchResult({ match, playerId }: Props) {
   );
 }
 
+/** `character` is missing for a moment during a deploy, when an older server still runs the room. */
 function Scores({ scores, playerId }: { scores: Score[]; playerId: string }) {
   return (
     <ol className="scores">
-      {scores.map(({ id, number, name, points }) => (
+      {scores.map(({ id, character, name, points }) => (
         <li key={id} className={id === playerId ? 'you' : undefined}>
-          <span className="coat" style={{ background: outfitOf(number).coat }} />
+          <span className="coat" style={{ background: LOOKS.coat[character?.coat] }} />
           <span className="name">{name}</span>
           <span className="points">{points}</span>
         </li>

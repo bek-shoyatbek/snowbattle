@@ -12,7 +12,7 @@ import {
 } from '@snowbattle/shared';
 import * as THREE from 'three';
 import { connect } from '../net/connection';
-import { forgetPassword, playerName, room, savedPassword } from '../net/room';
+import { forgetPassword, playerName, room, savedCharacter, savedPassword } from '../net/room';
 import { BattleSounds } from './battle-sounds';
 import { startControls } from './controls';
 import { LocalPlayer } from './local-player';
@@ -79,6 +79,13 @@ export const INITIAL_STATUS: GameStatus = {
   match: { secondsLeft: 0, over: false, scores: [] },
 };
 
+export interface Game {
+  /** Tells the room that the saved character changed. */
+  sendCharacter(): void;
+  /** Stops the game and cleans up. */
+  stop(): void;
+}
+
 /** What exists while connected to a running game. */
 interface Session {
   map: GameMap;
@@ -94,12 +101,12 @@ interface Session {
 
 /**
  * Runs the game inside `container`, or only shows a map when the page has no room. `onStatus` gets each part of the status that
- * changes. Returns a function that stops the game and cleans up.
+ * changes.
  */
 export function startGame(
   container: HTMLElement,
   onStatus: (change: Partial<GameStatus>) => void,
-): () => void {
+): Game {
   const renderer = new THREE.WebGLRenderer({ antialias: true });
   const phone = isTouchDevice();
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, phone ? 1.5 : 2));
@@ -153,6 +160,7 @@ export function startGame(
           out: false,
         };
         connection.send({ event: 'name', data: { name: playerName } });
+        sendCharacter();
         onStatus({ connected: true, full: false, playerId: message.data.playerId, mode: message.data.mode });
         controls.yaw = message.data.yaw;
         controls.pitch = 0;
@@ -182,6 +190,7 @@ export function startGame(
         onStatus({ online: message.data.count });
         break;
       case 'match':
+        session?.others.dress(message.data);
         onStatus({ match: message.data });
         break;
       case 'pong':
@@ -207,6 +216,8 @@ export function startGame(
 
   /** Only in a room. The main page doesn't show the answer, and each ping would wake the lobby. */
   const ping = () => room && connection.send({ event: 'ping', data: { sentAt: performance.now() } });
+  const sendCharacter = () =>
+    room && connection.send({ event: 'character', data: { character: savedCharacter() } });
   const connection = connect(room, {
     onOpen: ping,
     onMessage: receive,
@@ -254,7 +265,7 @@ export function startGame(
     renderer.render(winter.scene, camera);
   });
 
-  return () => {
+  const stop = () => {
     renderer.setAnimationLoop(null);
     window.clearInterval(pingTimer);
     connection.close();
@@ -266,6 +277,7 @@ export function startGame(
     renderer.dispose();
     renderer.domElement.remove();
   };
+  return { sendCharacter, stop };
 }
 
 /** Returns a function to call every frame. It never goes below one pixel per CSS pixel. */

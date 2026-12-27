@@ -1,3 +1,4 @@
+import type { Character } from './character.js';
 import type { Vec3 } from './map.js';
 import type { MoveInput, MoveState } from './movement.js';
 import type { Mode, PublicRoom } from './room.js';
@@ -16,6 +17,8 @@ export interface ClientEvents {
   join: { password: string };
   /** Sent after `welcome`. Until then, and without one, the player is called "Player 1" or so. */
   name: { name: string };
+  /** Sent after `welcome`, and when the player changes how they look. */
+  character: { character: Character };
   /** What the player did, one entry per movement step, oldest first. */
   input: { steps: InputStep[] };
 }
@@ -94,17 +97,15 @@ export interface Splat extends Vec3 {
 
 export interface Score {
   id: string;
-  /** The lowest from 1 that nobody else in the game has. It decides how they look. */
-  number: number;
   name: string;
+  /** Nobody else in the game has the same coat, so it may not be the one they asked for. */
+  character: Character;
   points: number;
   knockouts: number;
 }
 
 export interface OtherPlayer {
   id: string;
-  /** The same as in their `Score`. */
-  number: number;
   position: Vec3;
   yaw: number;
   pitch: number;

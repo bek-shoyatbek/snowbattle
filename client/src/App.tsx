@@ -1,11 +1,12 @@
 import { SNOWBALL, SNOWBALL_KINDS, levelFor } from '@snowbattle/shared';
 import { useEffect, useRef, useState } from 'react';
+import { CharacterPicker } from './CharacterPicker';
 import { Icon, type IconName } from './Icon';
 import { Invite, LogIn, NewRoom, PasswordForm, Players, PublicRooms, Spinner } from './RoomMenu';
 import { MatchResult, Scoreboard } from './Scoreboard';
-import { INITIAL_STATUS, startGame } from './game/game';
+import { INITIAL_STATUS, startGame, type Game } from './game/game';
 import { isTouchDevice } from './game/touch';
-import { playerName, room } from './net/room';
+import { playerName, room, saveCharacter, savedCharacter } from './net/room';
 
 /** What the keys do, on computers. */
 const KEYS: { keys: string[]; icon: IconName; label: string }[] = [
@@ -19,18 +20,27 @@ export function App() {
   const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState(INITIAL_STATUS);
   const [loggingIn, setLoggingIn] = useState(!playerName);
+  const [dressing, setDressing] = useState(false);
+  const game = useRef<Game>(undefined);
 
   // The game draws and updates itself. React only shows the status on top.
-  useEffect(
-    () =>
-      startGame(container.current!, (change) =>
-        setStatus((previous) => ({ ...previous, ...change })),
-      ),
-    [],
-  );
+  useEffect(() => {
+    game.current = startGame(container.current!, (change) =>
+      setStatus((previous) => ({ ...previous, ...change })),
+    );
+    return () => game.current!.stop();
+  }, []);
 
   const { connected, full, locked, online, latency, playing } = status;
   const { carried, reloading, hits, upgradeHits, burning, knockouts, backIn, match, mode, playerId } = status;
+  const self = match.scores.find(({ id }) => id === playerId);
+  const others = connected ? match.scores.filter((score) => score !== self) : [];
+  const characterButton = (
+    <button type="button" className="light" aria-label="Change your character" onClick={() => setDressing(true)}>
+      <Icon name="coat" />
+      <Icon name="edit" />
+    </button>
+  );
   return (
     <>
       <div className="game" ref={container} />
@@ -94,15 +104,18 @@ export function App() {
         <div className="overlay blocking">
           <h1>Snowbattle</h1>
           <div className="room-menu">
-            <button
-              type="button"
-              className="light"
-              aria-label={`Change your name, ${playerName}`}
-              onClick={() => setLoggingIn(true)}
-            >
-              {playerName}
-              <Icon name="edit" />
-            </button>
+            <div className="row">
+              <button
+                type="button"
+                className="light"
+                aria-label={`Change your name, ${playerName}`}
+                onClick={() => setLoggingIn(true)}
+              >
+                {playerName}
+                <Icon name="edit" />
+              </button>
+              {characterButton}
+            </div>
           </div>
           <PublicRooms rooms={status.rooms} />
           <NewRoom />
@@ -150,7 +163,22 @@ export function App() {
               </span>
             </div>
           )}
-          <Invite room={room} mode={mode} online={online} full={full} />
+          <Invite room={room} mode={mode} online={online} full={full}>
+            {characterButton}
+          </Invite>
+        </div>
+      )}
+      {dressing && (
+        <div className="overlay blocking dressing">
+          <CharacterPicker
+            character={(connected && self?.character) || savedCharacter()}
+            takenCoats={others.map(({ character }) => character?.coat)}
+            onDone={(character) => {
+              saveCharacter(character);
+              game.current!.sendCharacter();
+              setDressing(false);
+            }}
+          />
         </div>
       )}
     </>

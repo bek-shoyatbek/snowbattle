@@ -71,7 +71,7 @@ const snapshot = (change: Partial<ServerEvents['snapshot']> = {}): ServerEvents[
   burning: false,
   knockouts: 0,
   backIn: 0,
-  others: [{ id: 'other', number: 2, position: { x: 4, y: 0, z: 24 }, yaw: 0, pitch: 0, burning: false }],
+  others: [{ id: 'other', position: { x: 4, y: 0, z: 24 }, yaw: 0, pitch: 0, burning: false }],
   snowballs: [],
   splats: [],
   ...change,

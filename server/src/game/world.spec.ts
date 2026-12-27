@@ -1,4 +1,4 @@
-import { MATCH, PLAYER, SNOWBALL, SNOWBALL_KINDS, STEP_SECONDS, box, type GameMap, type InputStep, type Mode } from '@snowbattle/shared';
+import { MATCH, PLAYER, ROOM, SNOWBALL, SNOWBALL_KINDS, STEP_SECONDS, box, type GameMap, type InputStep, type Mode } from '@snowbattle/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { World } from './world.js';
 
@@ -174,13 +174,28 @@ describe('World snowballs', () => {
     expect(see('a').others).toHaveLength(1);
   });
 
+  it('lets players change how they look, but never into the coat of someone else', () => {
+    const looks = () => Object.fromEntries(world.match().scores.map(({ id, character }) => [id, character]));
+    const wish = { coat: 5, hatColor: 2, hat: 3, skin: 4 };
+    world.dress('a', wish);
+    world.dress('b', wish);
+    expect(looks()).toEqual({ a: wish, b: { ...wish, coat: 6 } });
+    // Their own coat is not in the way.
+    world.dress('a', { ...wish, hat: 0 });
+    expect(looks().a).toEqual({ ...wish, hat: 0 });
+
+    for (let i = 2; i < ROOM.maxPlayers; i++) {
+      world.addPlayer(`${i}`);
+      world.dress(`${i}`, wish);
+    }
+    expect(new Set(Object.values(looks()).map(({ coat }) => coat)).size).toBe(ROOM.maxPlayers);
+  });
+
   it('gives points for hits and more for a knockout, best player first', () => {
     expect(world.match().scores.map(({ name }) => name)).toEqual(['Player 1', 'Player 2']);
     world.removePlayer('a');
     world.addPlayer('a');
     expect(world.match().scores.map(({ id, name }) => id + name)).toEqual(['bPlayer 2', 'aPlayer 1']);
-    // Players look like their number, so it has to be the same in both places.
-    expect(see('b').others).toMatchObject([{ id: 'a', number: 1 }]);
 
     beforeMatch();
     play(1.2, { throwing: true });

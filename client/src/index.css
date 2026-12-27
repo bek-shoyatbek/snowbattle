@@ -393,7 +393,7 @@ kbd {
   opacity: 0;
 }
 
-.room-menu label:not(:has(:checked)) {
+.room-menu label.button:not(:has(:checked)) {
   background: #fff;
   color: inherit;
 }
@@ -442,14 +442,65 @@ kbd {
   text-decoration: none;
 }
 
-.room-menu .leave {
-  margin-top: 8px;
-}
-
 .room-menu .light,
 .room-menu .leave {
   background: #fff;
   color: inherit;
+}
+
+/* Covers the menu it was opened from. */
+.overlay.dressing {
+  background: #cfe6f3;
+}
+
+/* Next to each other when there is room, also on phones held sideways. */
+.character {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0 24px;
+  margin: 0;
+}
+
+.preview {
+  width: min(240px, 60vw);
+  height: min(320px, 38vh);
+}
+
+@media (orientation: landscape) {
+  .preview {
+    width: min(240px, 28vw);
+    height: min(320px, 85vh);
+  }
+}
+
+.colors {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 8px 0;
+}
+
+.colors label {
+  position: relative;
+  box-sizing: border-box;
+  width: 32px;
+  height: 32px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  cursor: pointer;
+}
+
+.colors label:has(:checked) {
+  border-color: #14344a;
+  box-shadow: 0 0 0 2px #fff;
+}
+
+/* Someone else in the room wears it. */
+.colors label:has(:disabled) {
+  opacity: 0.25;
+  cursor: not-allowed;
 }
 
 .crosshair {

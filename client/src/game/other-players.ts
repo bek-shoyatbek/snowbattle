@@ -1,4 +1,4 @@
-import { PLAYER, type OtherPlayer, type ServerEvents, type Vec3 } from '@snowbattle/shared';
+import { PLAYER, type Character, type OtherPlayer, type ServerEvents, type Vec3 } from '@snowbattle/shared';
 import * as THREE from 'three';
 import { wrapAngle } from './controls';
 import { createFigure, paint, type Figure } from './figure';
@@ -17,6 +17,8 @@ interface Sample extends OtherPlayer {
 }
 
 interface Other extends Figure {
+  /** The character it was made from, to see when that changes. */
+  look: string;
   samples: Sample[];
   /** Shown while the player burns. */
   flames: THREE.Mesh;
@@ -30,9 +32,16 @@ interface Other extends Figure {
 export class OtherPlayers {
   readonly group = new THREE.Group();
   private readonly figures = new Map<string, Other>();
+  private readonly characters = new Map<string, Character>();
   /** Server clock minus browser clock, averaged over recent updates. */
   private clockOffset?: number;
   private updatedAt = 0;
+
+  /** Takes over how everyone looks. */
+  dress({ scores }: ServerEvents['match']): void {
+    this.characters.clear();
+    for (const { id, character } of scores) this.characters.set(id, character);
+  }
 
   receive({ time, others }: ServerEvents['snapshot'], now: number): void {
     const offset = time - now;
@@ -48,12 +57,22 @@ export class OtherPlayers {
     }
     for (const other of others) {
       let figure = this.figures.get(other.id);
-      if (!figure) {
-        figure = { ...createFigure(other.number), flames: createFlames(), samples: [], walked: 0, pace: 0 };
+      const character = this.characters.get(other.id);
+      const look = JSON.stringify(character);
+      if (character && figure?.look !== look) {
+        const before = figure;
+        const { samples, walked, pace } = before ?? { samples: [], walked: 0, pace: 0 };
+        figure = { ...createFigure(character), look, flames: createFlames(), samples, walked, pace };
         figure.body.add(figure.flames);
+        if (before) {
+          figure.body.position.copy(before.body.position);
+          dispose(before.body);
+        }
         this.figures.set(other.id, figure);
         this.group.add(figure.body);
       }
+      // Someone new is drawn from the first `match` on, which comes right after the first snapshot.
+      if (!figure) continue;
       figure.samples.push({ ...other, time });
     }
   }

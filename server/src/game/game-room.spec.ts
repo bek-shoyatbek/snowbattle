@@ -122,6 +122,27 @@ describe('rooms', () => {
     });
   });
 
+  it('shows everyone how players choose to look', async () => {
+    const player = new TestPlayer(url);
+    await player.waitFor({ event: 'online', data: { count: 1 } });
+    const friend = new TestPlayer(url);
+    await player.waitFor({ event: 'online', data: { count: 2 } });
+
+    const character = { coat: 3, hatColor: 1, hat: 2, skin: 4 };
+    player.send({ event: 'character', data: { character } });
+    player.send({ event: 'character', data: { character: { ...character, coat: 99 } } });
+    friend.send({ event: 'character', data: { character } });
+    await friend.waitFor({
+      event: 'match',
+      data: expect.objectContaining({
+        scores: [
+          expect.objectContaining({ character }),
+          expect.objectContaining({ character: { ...character, coat: 4 } }),
+        ],
+      }),
+    });
+  });
+
   it('tells everyone how many players are online', async () => {
     const first = new TestPlayer(url);
     await first.waitFor({ event: 'online', data: { count: 1 } });

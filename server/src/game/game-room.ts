@@ -10,7 +10,7 @@ import {
 } from '@snowbattle/shared';
 import { LOBBY_NAME, type Env } from '../env.js';
 import { REPORT_EVERY_MS } from './lobby.js';
-import { parseInput, parseJoin, parseName, parsePing } from './parse-message.js';
+import { parseCharacter, parseInput, parseJoin, parseName, parsePing } from './parse-message.js';
 import { World } from './world.js';
 
 const UPDATES_PER_SECOND = 30;
@@ -105,6 +105,11 @@ export class GameRoom extends DurableObject<Env> {
       case 'name': {
         const named = parseName(message.data);
         if (playerId && named) this.game?.world.rename(playerId, named.name);
+        break;
+      }
+      case 'character': {
+        const dressed = parseCharacter(message.data);
+        if (playerId && dressed) this.game?.world.dress(playerId, dressed.character);
         break;
       }
       case 'input': {

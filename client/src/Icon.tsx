@@ -25,6 +25,13 @@ const ICONS = {
   knockout:
     '<path d="M12 3l2.7 5.9 6.3.7-4.7 4.3 1.3 6.3L12 17l-5.6 3.2 1.3-6.3L3 9.6l6.3-.7z" fill="currentColor"/>',
   turn: '<rect x="3" y="3" width="10" height="16" rx="2"/><path d="M16 6c3.5 1 5 4 4 8M17 12l3 3 2.5-3.5"/>',
+  coat: '<path d="M8 3L3 7l2 5 2-1v10h10V11l2 1 2-5-5-4c-1 2-7 2-8 0zM12 5v16"/>',
+  scarf: '<path d="M4 6c5 3 11 3 16 0v4c-5 3-11 3-16 0zM13 12v9h4v-9.5"/>',
+  face: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.5c2 2.5 5 2.5 7 0M9 9.5v.5M15 9.5v.5"/>',
+  bobble: '<circle cx="12" cy="5" r="2.5"/><path d="M5 16c0-11 14-11 14 0"/><rect x="3" y="16" width="18" height="4" rx="2"/>',
+  ears: '<circle cx="6.5" cy="7" r="3"/><circle cx="17.5" cy="7" r="3"/><path d="M4 19c0-15 16-15 16 0z"/>',
+  flaps: '<path d="M5 12c0-11 14-11 14 0M8 12h8"/><rect x="3" y="12" width="5" height="8" rx="1.5"/><rect x="16" y="12" width="5" height="8" rx="1.5"/>',
+  crown: '<path d="M4 18L3 7l5 4 4-6 4 6 5-4-1 11z"/>',
   forest: '<path d="M12 3l5 7h-3l5 7H5l5-7H7zM12 17v4"/>',
   house: '<path d="M3 12l9-8 9 8M6 10v10h12V10M10 20v-6h4v6"/>',
 };

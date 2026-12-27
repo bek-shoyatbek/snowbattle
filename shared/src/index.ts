@@ -1,3 +1,4 @@
+export * from './character.js';
 export * from './config.js';
 export * from './map.js';
 export * from './maps/index.js';

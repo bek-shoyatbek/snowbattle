@@ -1,21 +1,11 @@
+import { LOOKS, type Character } from '@snowbattle/shared';
 import * as THREE from 'three';
 import { merged } from './maps/kit';
 
-/** One for each place in a room, so nobody looks like anyone else. */
-export const OUTFITS = [
-  { coat: '#d9483b', hat: '#27496d' },
-  { coat: '#2f7dc4', hat: '#f08a24' },
-  { coat: '#edb21f', hat: '#3a3f4a' },
-  { coat: '#7a52b3', hat: '#b6d334' },
-  { coat: '#2e9a6b', hat: '#f7d94c' },
-  { coat: '#e57fb0', hat: '#1f8f8a' },
-  { coat: '#2f3640', hat: '#e5483b' },
-  { coat: '#35c4c9', hat: '#8e2f4f' },
-];
 const TROUSERS = '#3d4a5c';
 const BOOTS = '#5a3d2b';
-const SKIN = '#f0c8a4';
-const NOSE = '#e58f78';
+const COLD_NOSE = new THREE.Color('#d9483b');
+const GOLD = '#f5c542';
 const GLASS = '#9fdcf2';
 const SNOW = '#ffffff';
 
@@ -25,12 +15,6 @@ const HEAD_HEIGHT = 1.4;
 const LEG_SWING = 0.35;
 /** The head turns this much of the way up or down, which keeps the hat above the body. */
 const HEAD_PITCH = 0.6;
-
-/**
- * `number` is the player's `number` from the server. It starts at 1. A deploy puts the page online
- * before the server, and an older server sends no number.
- */
-export const outfitOf = (number: number) => OUTFITS[(number - 1) % OUTFITS.length] ?? OUTFITS[0]!;
 
 export interface Figure {
   body: THREE.Group;
@@ -42,8 +26,10 @@ export interface Figure {
  * A child in a snowsuit, looking along -z with the feet at 0. Snowballs hit the box
  * from `bodyAt`, so every part stays inside it whichever way the figure turns.
  */
-export function createFigure(number: number): Figure {
-  const { coat, hat } = outfitOf(number);
+export function createFigure(character: Character): Figure {
+  const coat = LOOKS.coat[character.coat]!;
+  const hat = LOOKS.hatColor[character.hatColor]!;
+  const skin = new THREE.Color(LOOKS.skin[character.skin]);
   const material = new THREE.MeshStandardMaterial({
     vertexColors: true,
     roughness: 0.9,
@@ -69,13 +55,12 @@ export function createFigure(number: number): Figure {
   );
 
   const head = part(
-    paint(ball(0.22, 0, 0, 0), SKIN),
-    paint(ball(0.035, 0, -0.06, -0.215), NOSE),
+    paint(ball(0.22, 0, 0, 0), skin),
+    paint(ball(0.035, 0, -0.06, -0.215), skin.clone().lerp(COLD_NOSE, 0.35)),
     paint(new THREE.BoxGeometry(0.32, 0.13, 0.1).translate(0, 0.03, -0.16), hat),
     paint(new THREE.BoxGeometry(0.26, 0.08, 0.1).translate(0, 0.03, -0.175), GLASS),
     paint(new THREE.SphereGeometry(0.225, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.95, 1).translate(0, 0.08, 0), hat),
-    paint(ring(0.205, 0.04).translate(0, 0.11, 0), SNOW),
-    paint(ball(0.07, 0, 0.325, 0), SNOW),
+    ...HATS[LOOKS.hat[character.hat]!](hat),
   );
   head.position.y = HEAD_HEIGHT;
 
@@ -98,7 +83,42 @@ export function createFigure(number: number): Figure {
   };
 }
 
-export function paint(geometry: THREE.BufferGeometry, color: string): THREE.BufferGeometry {
+/** What makes each hat different. They all sit on the same cap, around the middle of the head. */
+const HATS: Record<(typeof LOOKS.hat)[number], (color: string) => THREE.BufferGeometry[]> = {
+  bobble: () => [
+    paint(ring(0.205, 0.04).translate(0, 0.11, 0), SNOW),
+    paint(ball(0.07, 0, 0.325, 0), SNOW),
+  ],
+  ears: (color) => [
+    paint(ring(0.205, 0.04).translate(0, 0.11, 0), color),
+    ...[-0.14, 0.14].flatMap((x) => [
+      paint(ball(0.08, x, 0.28, 0), color),
+      paint(ball(0.05, x, 0.285, -0.045), new THREE.Color(color).multiplyScalar(0.45)),
+    ]),
+  ],
+  flaps: (color) => [
+    paint(ring(0.2, 0.05).translate(0, 0.1, 0), SNOW),
+    paint(new THREE.BoxGeometry(0.2, 0.13, 0.05).translate(0, 0.19, -0.2), SNOW),
+    paint(ball(0.04, 0, 0.32, 0), color),
+    ...[-0.225, 0.225].flatMap((x) => [
+      paint(new THREE.BoxGeometry(0.05, 0.24, 0.17).translate(x, -0.02, 0.02), color),
+      paint(new THREE.BoxGeometry(0.055, 0.07, 0.175).translate(x, -0.14, 0.02), SNOW),
+    ]),
+  ],
+  crown: () => [
+    paint(ball(0.045, 0, 0.335, 0), GOLD),
+    paint(new THREE.CylinderGeometry(0.235, 0.225, 0.11, 12, 1).translate(0, 0.14, 0), GOLD),
+    ...Array.from({ length: 6 }, (_, i) => {
+      const angle = ((i + 0.5) / 6) * Math.PI * 2;
+      return paint(
+        new THREE.ConeGeometry(0.07, 0.14, 4).translate(0.175 * Math.sin(angle), 0.235, 0.175 * Math.cos(angle)),
+        GOLD,
+      );
+    }),
+  ],
+};
+
+export function paint(geometry: THREE.BufferGeometry, color: THREE.ColorRepresentation): THREE.BufferGeometry {
   const { r, g, b } = new THREE.Color(color);
   const colors = Array.from({ length: geometry.getAttribute('position').count }, () => [r, g, b]);
   return geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors.flat(), 3));

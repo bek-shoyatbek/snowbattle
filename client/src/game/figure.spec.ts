@@ -1,14 +1,15 @@
-import { PLAYER, ROOM } from '@snowbattle/shared';
+import { LOOKS, PLAYER } from '@snowbattle/shared';
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { OUTFITS, createFigure } from './figure';
+import { createFigure } from './figure';
 
 describe('createFigure', () => {
   // A circle as wide as the body box fits in it however the figure turns.
-  it.each([[0, 0], [Math.PI / 2, 1], [-Math.PI / 2, -1]])(
-    'fills the body box without leaving it, looking %d and swinging %d',
-    (pitch, swing) => {
-      const { body, pose } = createFigure(1);
+  const poses = [[0, 0], [Math.PI / 2, 1], [-Math.PI / 2, -1]] as const;
+  it.each(LOOKS.hat.flatMap((name, hat) => poses.map(([pitch, swing]) => ({ name, hat, pitch, swing }))))(
+    'fills the body box without leaving it, with $name, looking $pitch and swinging $swing',
+    ({ hat, pitch, swing }) => {
+      const { body, pose } = createFigure({ coat: 0, hatColor: 0, hat, skin: 0 });
       pose(pitch, swing);
       body.updateMatrixWorld(true);
       let widest = 0;
@@ -32,12 +33,4 @@ describe('createFigure', () => {
       if (pitch === 0) expect(top).toBeGreaterThan(PLAYER.height - 0.05);
     },
   );
-
-  it('has a different coat for everyone in a full room', () => {
-    expect(new Set(OUTFITS.map(({ coat }) => coat)).size).toBeGreaterThanOrEqual(ROOM.maxPlayers);
-  });
-
-  it('still draws players of an older server, which sends no number', () => {
-    expect(() => createFigure(undefined as unknown as number)).not.toThrow();
-  });
 });

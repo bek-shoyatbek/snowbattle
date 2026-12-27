@@ -52,7 +52,9 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 
 - `client/src/game/figure.ts` draws the other players as children in snowsuits. It is all code, with no model files.
 - Snowballs hit the box from `bodyAt` (`shared/src/movement.ts`), not the drawing. `figure.spec.ts` checks that the figure fills that box and never leaves it, so run it after changing the shape.
-- The server gives everyone in a room a different `number`, which decides their colours in `OUTFITS`, and is their name ("Player 2") when they have not chosen one. Keep at least as many outfits as a room has players.
+- Players choose a coat, a hat, the colour of hat and scarf, and a skin tone, from the lists in `LOOKS` (`shared/src/character.ts`). To add one, add it there, and for a hat also in `HATS` in `figure.ts` and in `CharacterPicker.tsx`.
+- The browser remembers the choice, a random one the first time, and sends `character` after every `welcome` and change. Everyone gets it with the scores in `match`, not in every snapshot.
+- No two players in a room wear the same coat, so that they are easy to tell apart. The server gives the next free one when the coat is taken (`dress` in `world.ts`). Keep at least as many coats as a room has players.
 
 ## Points and matches
 

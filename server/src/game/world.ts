@@ -1,4 +1,5 @@
 import {
+  LOOKS,
   MATCH,
   SNOWBALL,
   SNOWBALL_KINDS,
@@ -10,6 +11,7 @@ import {
   stepMovement,
   throwSnowball,
   type Box,
+  type Character,
   type GameMap,
   type InputStep,
   type Mode,
@@ -34,6 +36,7 @@ interface Player {
   number: number;
   /** Missing until the player has sent one. */
   name?: string;
+  character: Character;
   move: MoveState;
   yaw: number;
   pitch: number;
@@ -89,8 +92,10 @@ export class World {
   addPlayer(id: string): { yaw: number } {
     if (this.players.size === 0) this.startMatch();
     const spawn = this.takeSpawn();
+    const number = this.freeNumber();
     this.players.set(id, {
-      number: this.freeNumber(),
+      number,
+      character: { coat: this.freeCoat(id, number - 1), hatColor: 0, hat: 0, skin: 0 },
       ...spawn,
       pitch: 0,
       waiting: [],
@@ -148,9 +153,8 @@ export class World {
     if (!self) return undefined;
     const others = [...this.players]
       .filter(([otherId, { outFor }]) => otherId !== id && outFor === 0)
-      .map(([otherId, { number, move, yaw, pitch, burns }]) => ({
+      .map(([otherId, { move, yaw, pitch, burns }]) => ({
         id: otherId,
-        number,
         position: move.position,
         yaw,
         pitch,
@@ -179,12 +183,18 @@ export class World {
     if (player) player.name = name;
   }
 
+  /** Changes how a player looks. When someone else wears the coat, they get another one. */
+  dress(id: string, character: Character): void {
+    const player = this.players.get(id);
+    if (player) player.character = { ...character, coat: this.freeCoat(id, character.coat) };
+  }
+
   match(): ServerEvents['match'] {
     const scores = [...this.players]
-      .map(([id, { number, name, points, knockouts }]) => ({
+      .map(([id, { number, name, character, points, knockouts }]) => ({
         id,
-        number,
         name: name ?? `Player ${number}`,
+        character,
         points,
         knockouts,
       }))
@@ -218,6 +228,15 @@ export class World {
     let number = 1;
     while (taken.has(number)) number++;
     return number;
+  }
+
+  /** The coat `wish`, or the next one that nobody else wears. */
+  private freeCoat(id: string, wish: number): number {
+    const taken = new Set(
+      [...this.players].filter(([otherId]) => otherId !== id).map(([, { character }]) => character.coat),
+    );
+    const coats = LOOKS.coat.map((_, i) => (wish + i) % LOOKS.coat.length);
+    return coats.find((coat) => !taken.has(coat)) ?? wish;
   }
 
   private useSteps(id: string, player: Player): void {
