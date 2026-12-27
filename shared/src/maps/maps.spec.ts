@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Box, GameMap } from '../map.js';
-import { stepMovement, type MoveState } from '../movement.js';
+import { bodyAt, stepMovement, type MoveInput, type MoveState } from '../movement.js';
 import { PLAYER } from '../player.js';
 import { forest } from './forest.js';
 import { house, houseParts } from './house.js';
@@ -29,6 +29,15 @@ function standAt(boxes: Box[], y: number): number | undefined {
   const blocked = boxes.some(({ min, max }) => max.y > feet + EPSILON && min.y < head - EPSILON);
   return blocked || feet === -Infinity ? undefined : feet;
 }
+
+const WALK: MoveInput = { forward: 1, right: 0, jump: false, crouch: false, sprint: false, yaw: 0 };
+
+const standing = (x: number, y: number, z: number): MoveState => ({
+  position: { x, y, z },
+  velocity: { x: 0, y: 0, z: 0 },
+  grounded: true,
+  crouching: false,
+});
 
 const key = (x: number, y: number, z: number) => `${x},${y.toFixed(2)},${z}`;
 
@@ -105,23 +114,21 @@ it.each([
   { name: 'first floor, west', x: -4.1, y: 3.25, z: -6.8, yaw: Math.PI, top: 6.5 },
   { name: 'first floor, east', x: 4.1, y: 3.25, z: 6.8, yaw: 0, top: 6.5 },
 ])('lets a player run up the house stairs: $name', ({ x, y, z, yaw, top }) => {
-  let state: MoveState = {
-    position: { x, y, z },
-    velocity: { x: 0, y: 0, z: 0 },
-    grounded: true,
-  };
-  for (let i = 0; i < 90; i++) {
-    state = stepMovement(house, state, { forward: 1, right: 0, jump: false, yaw });
-    expect(state.grounded).toBe(true);
+  for (const sprint of [false, true]) {
+    let state = standing(x, y, z);
+    for (let i = 0; i < 90; i++) {
+      state = stepMovement(house, state, { ...WALK, sprint, yaw });
+      expect(state.grounded).toBe(true);
+    }
+    expect(state.position.y).toBeCloseTo(top);
   }
-  expect(state.position.y).toBeCloseTo(top);
 });
 
 /** Holds forwards and jump for four seconds and returns every state on the way. */
-function leap(map: GameMap, x: number, y: number, z: number, yaw: number): MoveState[] {
-  let state: MoveState = { position: { x, y, z }, velocity: { x: 0, y: 0, z: 0 }, grounded: true };
+function leap(map: GameMap, x: number, y: number, z: number, yaw: number, sprint: boolean): MoveState[] {
+  let state = standing(x, y, z);
   return Array.from({ length: 240 }, () => {
-    state = stepMovement(map, state, { forward: 1, right: 0, jump: true, yaw });
+    state = stepMovement(map, state, { ...WALK, jump: true, sprint, yaw });
     return state;
   });
 }
@@ -147,13 +154,14 @@ it.each(windows)('lets a player jump out of the window at $name', ({ x, y, z, ou
   // Furniture under a window is something to climb on, but must not fill it.
   const tops = boxesUnder(house, inside.x, inside.z).map(({ max }) => max.y);
   const feet = Math.max(...tops.filter((top) => top <= y + SILL));
-  const path = leap(house, inside.x, feet, inside.z, Math.atan2(-out.x, -out.z));
-
-  const landed = path.find(
-    ({ position, grounded }) =>
-      grounded && (position.x - x) * out.x + (position.z - z) * out.z > 0.5,
-  );
-  expect(landed?.position.y).toBeLessThan(y + SILL);
+  for (const sprint of [false, true]) {
+    const path = leap(house, inside.x, feet, inside.z, Math.atan2(-out.x, -out.z), sprint);
+    const landed = path.find(
+      ({ position, grounded }) =>
+        grounded && (position.x - x) * out.x + (position.z - z) * out.z > 0.5,
+    );
+    expect(landed?.position.y).toBeLessThan(y + SILL);
+  }
 });
 
 it.each([
@@ -164,8 +172,8 @@ it.each([
 ])('lets a player jump off, but not out of the map: $name', ({ map, x, y, z, yaw }) => {
   const { max } = map.solids[0]!;
   // Turned around, the same jump leaves from the other side.
-  for (const [side, turn] of [[1, 0], [-1, Math.PI]] as const) {
-    const path = leap(map, side * x, y, side * z, yaw + turn);
+  for (const [side, turn, sprint] of [[1, 0, false], [-1, Math.PI, false], [1, 0, true], [-1, Math.PI, true]] as const) {
+    const path = leap(map, side * x, y, side * z, yaw + turn, sprint);
     expect(path.some(({ grounded, position }) => grounded && position.y === 0)).toBe(true);
     for (const { position } of path) {
       expect(Math.abs(position.x)).toBeLessThan(max.x - 1);
@@ -173,3 +181,37 @@ it.each([
     }
   }
 });
+
+/** The same numbers every time, from 0 to 1. */
+function dice(seed: number): () => number {
+  return () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+}
+
+it.each([['forest', forest], ['house', house]] as const)(
+  'never lets someone in %s get stuck, out of the map or onto the roof, whatever they press',
+  (_, map) => {
+    const roll = dice(7);
+    const { max } = map.solids[0]!;
+    for (const { position } of map.spawns) {
+      let state = standing(position.x, position.y, position.z);
+      let input = WALK;
+      for (let i = 0; i < 3000; i++) {
+        if (i % 20 === 0) {
+          const [jump, crouch, sprint] = [roll() < 0.5, roll() < 0.4, roll() < 0.7];
+          input = { forward: roll() < 0.9 ? 1 : -1, right: 0, jump, crouch, sprint, yaw: roll() * Math.PI * 2 };
+        }
+        state = stepMovement(map, state, input);
+        const body = bodyAt(state);
+        const inside = map.solids.filter((solid) =>
+          (['x', 'y', 'z'] as const).every(
+            (axis) => body.min[axis] < solid.max[axis] - EPSILON && body.max[axis] > solid.min[axis] + EPSILON,
+          ),
+        );
+        if (inside.length > 0) throw new Error(`Inside ${JSON.stringify(inside)} at ${JSON.stringify(state)}`);
+        if (Math.abs(state.position.x) > max.x - 1 || Math.abs(state.position.z) > max.z - 1 || state.position.y > 9) {
+          throw new Error(`Out at ${JSON.stringify(state)}`);
+        }
+      }
+    }
+  },
+);

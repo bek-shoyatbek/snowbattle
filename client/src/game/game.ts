@@ -300,7 +300,7 @@ export function startGame(
         unsent = [];
       }
       const { x, y, z } = session.player.viewPosition;
-      camera.position.set(x, y + PLAYER.eyeHeight, z);
+      camera.position.set(x, y + session.player.eyeHeight, z);
       session.sounds.moveSelf(session.player.position);
       session.others.update(now, camera.position);
       session.snowballs.update(session.others.serverTime(now), seconds);

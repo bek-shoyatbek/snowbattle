@@ -26,6 +26,8 @@ interface Other extends Figure {
   walked: number;
   /** From 0 when standing still to 1 when running. */
   pace: number;
+  /** From 0 when standing to 1 when sitting. */
+  crouch: number;
 }
 
 /** Draws the other players and moves them smoothly between server updates. */
@@ -61,8 +63,8 @@ export class OtherPlayers {
       const look = JSON.stringify(character);
       if (character && figure?.look !== look) {
         const before = figure;
-        const { samples, walked, pace } = before ?? { samples: [], walked: 0, pace: 0 };
-        figure = { ...createFigure(character), look, flames: createFlames(), samples, walked, pace };
+        const { samples, walked, pace, crouch } = before ?? { samples: [], walked: 0, pace: 0, crouch: 0 };
+        figure = { ...createFigure(character), look, flames: createFlames(), samples, walked, pace, crouch };
         figure.body.add(figure.flames);
         if (before) {
           figure.body.position.copy(before.body.position);
@@ -102,8 +104,9 @@ export class OtherPlayers {
         new THREE.Vector3().copy(to.position),
         share,
       );
+      figure.crouch = THREE.MathUtils.damp(figure.crouch, to.crouching ? 1 : 0, 18, seconds);
       figure.flames.visible = to.burning;
-      figure.flames.scale.y = 1 + 0.25 * Math.sin(now / 40);
+      figure.flames.scale.y = (1 + 0.25 * Math.sin(now / 40)) * (1 - figure.crouch / 3);
 
       body.rotation.y = from.yaw + wrapAngle(to.yaw - from.yaw) * share;
 
@@ -119,6 +122,7 @@ export class OtherPlayers {
       figure.pose(
         THREE.MathUtils.lerp(from.pitch, to.pitch, share),
         Math.sin((figure.walked / STRIDE) * Math.PI) * figure.pace,
+        figure.crouch,
       );
     }
   }

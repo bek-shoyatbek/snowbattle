@@ -4,7 +4,7 @@ import { stepMovement, type MoveInput, type MoveState } from './movement.js';
 import { PLAYER } from './player.js';
 
 const GROUND = box(0, -1, 0, 100, 1, 100);
-const IDLE: MoveInput = { forward: 0, right: 0, jump: false, yaw: 0 };
+const IDLE: MoveInput = { forward: 0, right: 0, jump: false, crouch: false, sprint: false, yaw: 0 };
 const FORWARD: MoveInput = { ...IDLE, forward: 1 };
 
 function mapOf(...solids: Box[]): GameMap {
@@ -16,6 +16,7 @@ function standing(position: Partial<Vec3> = {}): MoveState {
     position: { x: 0, y: 0, z: 0, ...position },
     velocity: { x: 0, y: 0, z: 0 },
     grounded: true,
+    crouching: false,
   };
 }
 
@@ -105,6 +106,38 @@ describe('stepMovement', () => {
     const map = mapOf(box(0, 2.2, 0, 5, 0.2, 5));
     const heights = run(map, standing(), { ...IDLE, jump: true }, 1).map((s) => s.position.y);
     expect(Math.max(...heights)).toBeCloseTo(2.2 - PLAYER.height);
+  });
+
+  it('runs faster forwards with sprint, but not backwards or sitting', () => {
+    const speed = (input: Partial<MoveInput>) => {
+      const { velocity } = run(mapOf(), standing(), { ...FORWARD, sprint: true, ...input }, 1).at(-1)!;
+      return Math.hypot(velocity.x, velocity.z);
+    };
+    expect(speed({})).toBeCloseTo(PLAYER.sprintSpeed);
+    expect(speed({ right: 1 })).toBeCloseTo(PLAYER.sprintSpeed);
+    expect(speed({ forward: -1 })).toBeCloseTo(PLAYER.runSpeed);
+    expect(speed({ forward: 0, right: 1 })).toBeCloseTo(PLAYER.runSpeed);
+    expect(speed({ crouch: true })).toBeCloseTo(PLAYER.crouchSpeed);
+  });
+
+  it('fits under a low ceiling only while sitting, and stands up once there is room', () => {
+    const map = mapOf(box(0, 1.5, -3, 3, 0.2, 3));
+    const crouch = { ...FORWARD, crouch: true };
+    expect(run(map, standing(), FORWARD, 2).at(-1)!.position.z).toBeCloseTo(-1.5 + PLAYER.width / 2);
+
+    const under = run(map, standing(), crouch, 1).at(-1)!;
+    expect(under.position.z).toBeLessThan(-1.5);
+    const stuck = run(map, under, IDLE, 1).at(-1)!;
+    expect(stuck).toMatchObject({ crouching: true, position: { y: 0 } });
+    const out = run(map, stuck, FORWARD, 3).at(-1)!;
+    expect(out.position.z).toBeLessThan(-5);
+    expect(out.crouching).toBe(false);
+  });
+
+  it('does not jump higher by sitting down in the air', () => {
+    const top = (crouch: boolean) =>
+      Math.max(...run(mapOf(), standing(), { ...IDLE, jump: true, crouch }, 0.7).map((s) => s.position.y));
+    expect(top(true)).toBeCloseTo(top(false));
   });
 
   it('does not fall through a thin floor at full speed', () => {

@@ -20,6 +20,8 @@ function forward(from: number, count: number): InputStep[] {
     forward: 1,
     right: 0,
     jump: false,
+    crouch: false,
+    sprint: false,
     yaw: 0,
     pitch: 0,
     throwing: false,
@@ -63,6 +65,18 @@ describe('World', () => {
     expect(-self().self.position.z).toBeLessThanOrEqual(PLAYER.runSpeed * 2 + 0.01);
   });
 
+  it('lets sprinting go no faster than its speed', () => {
+    let seq = 1;
+    for (let i = 0; i < 60; i++) {
+      world.receive('a', forward(seq, 10).map((step) => ({ ...step, sprint: true })));
+      seq += 10;
+      world.advance(1 / 30);
+    }
+    const { z } = self().self.position;
+    expect(-z).toBeGreaterThan(PLAYER.runSpeed * 2);
+    expect(-z).toBeLessThanOrEqual(PLAYER.sprintSpeed * 2 + 0.01);
+  });
+
   it('lands a player who stops sending input in mid-air', () => {
     world.receive('a', forward(1, 6).map((step) => ({ ...step, jump: true })));
     world.advance(0.101);
@@ -93,7 +107,7 @@ describe('World', () => {
 });
 
 describe('World snowballs', () => {
-  const STILL = { forward: 0, right: 0, jump: false, yaw: 0, pitch: 0, throwing: false, reload: false };
+  const STILL = { forward: 0, right: 0, jump: false, crouch: false, sprint: false, yaw: 0, pitch: 0, throwing: false, reload: false };
   let world: World;
   let seq: number;
   const see = (id: string) => world.snapshotFor(id, 0)!;
@@ -139,6 +153,18 @@ describe('World snowballs', () => {
     play(0.05, { throwing: true });
     expect(play(1, {})).toBe(1);
     expect(see('b').hits).toBe(0);
+  });
+
+  it('flies over a player who sits down, and hits them again when they stand', () => {
+    for (const crouch of [true, false]) {
+      for (let i = 0; i < 40; i++) {
+        world.receive('b', [{ ...STILL, crouch, seq: seq + 1 }]);
+        // At the height of a standing player's face.
+        play(STEP_SECONDS, { throwing: i === 5, pitch: 0.1 });
+      }
+      expect(see('a').others).toMatchObject([{ crouching: crouch }]);
+      expect(see('b').hits).toBe(crouch ? 0 : 1);
+    }
   });
 
   it('gives five snowballs, then makes the player wait for new ones', () => {

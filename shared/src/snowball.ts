@@ -1,4 +1,5 @@
 import type { Box, Vec3 } from './map.js';
+import type { MoveState } from './movement.js';
 import { PLAYER } from './player.js';
 
 /** The rules of the fight. Units are metres and seconds. */
@@ -49,19 +50,23 @@ export interface Snowball {
   velocity: Vec3;
 }
 
-/** The hand, seen from the feet. It stays inside the body, so never in a wall. */
-const HAND_HEIGHT = PLAYER.eyeHeight - 0.2;
+/** The hand, seen from the eyes. It stays inside the body, so never in a wall. */
+const HAND_BELOW = 0.2;
 const HAND_RIGHT = 0.2;
 
-/** A snowball that has just left the hand of a player standing at `feet`. */
-export function throwSnowball(feet: Vec3, yaw: number, pitch: number): Snowball {
+/** A snowball that has just left the hand of a player whose feet are at `feet`. */
+export function throwSnowball(
+  { position: feet, crouching }: Pick<MoveState, 'position' | 'crouching'>,
+  yaw: number,
+  pitch: number,
+): Snowball {
   const sin = Math.sin(yaw);
   const cos = Math.cos(yaw);
   const level = SNOWBALL.speed * Math.cos(pitch);
   return {
     position: {
       x: feet.x + HAND_RIGHT * cos,
-      y: feet.y + HAND_HEIGHT,
+      y: feet.y + (crouching ? PLAYER.crouchEyeHeight : PLAYER.eyeHeight) - HAND_BELOW,
       z: feet.z - HAND_RIGHT * sin,
     },
     velocity: { x: -sin * level, y: SNOWBALL.speed * Math.sin(pitch), z: -cos * level },

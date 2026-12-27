@@ -4,6 +4,7 @@ import {
   bodyAt,
   levelFor,
   type GameMap,
+  type MoveState,
   type ServerEvents,
   type Splat,
   type Vec3,
@@ -80,19 +81,20 @@ export class BattleSounds {
       if (id === 'fire') this.play('fire', { at: splat });
       if (id === 'bomb') this.play('boom', { at: splat });
       // The server moves snowballs before players, so they hit where players were.
-      if (isHit && touches(previous.self.position, splat)) {
+      if (isHit && touches(previous.self, splat)) {
         // The knockout sound already starts with a hit.
         if (next.backIn === 0) this.play('hit', { at: this.asSeen(splat, previous.self.position), rate });
         continue;
       }
-      const victim = previous.others.find(({ position }) => touches(position, splat));
+      const victim = previous.others.find((other) => touches(other, splat));
       if (victim && !isIn(next, victim.id)) continue;
       this.play(victim ? 'hit' : 'splat', { at: splat, rate });
     }
-    for (const { id, position, burning } of previous.others) {
+    for (const other of previous.others) {
+      const { id, position, burning } = other;
       if (isIn(next, id)) continue;
       // Players also disappear when they leave the game, which is silent.
-      if (burning || next.splats.some((splat) => reaches(position, splat))) this.play('knockout', { at: position });
+      if (burning || next.splats.some((splat) => reaches(other, splat))) this.play('knockout', { at: position });
     }
   }
 
@@ -137,12 +139,14 @@ const kindOf = ({ level }: Splat) => SNOWBALL_KINDS[level] ?? SNOWBALL_KINDS[0]!
 const isIn = ({ others }: Snapshot, id: string) => others.some((other) => other.id === id);
 
 /** Like `touches`, but bombs also reach players around them. */
-const reaches = (feet: Vec3, splat: Splat) =>
-  touches(feet, splat) || distance(feet, splat) <= kindOf(splat).blast;
+const reaches = (player: Placed, splat: Splat) =>
+  touches(player, splat) || distance(player.position, splat) <= kindOf(splat).blast;
 
-/** Whether a snowball that landed here hit the player whose feet are at `feet`. */
-function touches(feet: Vec3, splat: Vec3): boolean {
-  const { min, max } = bodyAt(feet);
+type Placed = Pick<MoveState, 'position' | 'crouching'>;
+
+/** Whether a snowball that landed here hit this player. */
+function touches(player: Placed, splat: Vec3): boolean {
+  const { min, max } = bodyAt(player);
   const reach = SNOWBALL.radius + 0.01;
   return (['x', 'y', 'z'] as const).every(
     (axis) => splat[axis] >= min[axis] - reach && splat[axis] <= max[axis] + reach,

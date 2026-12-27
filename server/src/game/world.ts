@@ -155,6 +155,7 @@ export class World {
         position: move.position,
         yaw,
         pitch,
+        crouching: move.crouching,
         burning: burns > 0,
       }));
     return {
@@ -219,7 +220,7 @@ export class World {
       } else if (player.silentFor < SILENT_AFTER_SECONDS) {
         break;
       }
-      const input: MoveInput = step ?? { forward: 0, right: 0, jump: false, yaw: player.yaw };
+      const input: MoveInput = step ?? { forward: 0, right: 0, jump: false, crouch: false, sprint: false, yaw: player.yaw };
       player.move = stepMovement(this.map, player.move, input);
       this.useSnowballs(id, player, step);
       player.budget -= STEP_SECONDS;
@@ -237,7 +238,7 @@ export class World {
       return;
     }
     if (step?.throwing && player.throwWait === 0) {
-      const ball = throwSnowball(player.move.position, player.yaw, player.pitch);
+      const ball = throwSnowball(player.move, player.yaw, player.pitch);
       this.snowballs.push({ ...ball, owner: id, level: levelFor(player.upgradeHits) });
       player.carried--;
       player.throwWait = SNOWBALL.throwSeconds;
@@ -251,7 +252,7 @@ export class World {
   private moveSnowballs(seconds: number): void {
     const bodies = new Map<Box, string>();
     for (const [id, { move, outFor }] of this.players) {
-      if (outFor === 0) bodies.set(bodyAt(move.position), id);
+      if (outFor === 0) bodies.set(bodyAt(move), id);
     }
 
     const flying: typeof this.snowballs = [];
@@ -328,7 +329,7 @@ export class World {
   private takeSpawn(): { move: MoveState; yaw: number } {
     const { position, yaw } = this.map.spawns[this.nextSpawn++ % this.map.spawns.length]!;
     return {
-      move: { position: { ...position }, velocity: { x: 0, y: 0, z: 0 }, grounded: false },
+      move: { position: { ...position }, velocity: { x: 0, y: 0, z: 0 }, grounded: false, crouching: false },
       yaw,
     };
   }

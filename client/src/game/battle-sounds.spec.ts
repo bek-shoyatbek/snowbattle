@@ -20,6 +20,7 @@ const at = (x: number, y: number, z: number): MoveState => ({
   position: { x, y, z },
   velocity: still,
   grounded: true,
+  crouching: false,
 });
 
 /** Runs towards -z and returns what is heard. */
@@ -28,7 +29,7 @@ function run(map: GameMap, state: MoveState, seconds: number, jumpAt = -1): stri
   walker.move(state.position);
   const heard: string[] = [];
   for (let i = 0; i < seconds / STEP_SECONDS; i++) {
-    state = stepMovement(map, state, { forward: 1, right: 0, yaw: 0, jump: i === jumpAt });
+    state = stepMovement(map, state, { forward: 1, right: 0, yaw: 0, jump: i === jumpAt, crouch: false, sprint: false });
     const footfall = walker.move(state.position);
     if (footfall) heard.push(`${footfall.kind} ${footfall.surface}`);
   }
@@ -71,7 +72,7 @@ const snapshot = (change: Partial<ServerEvents['snapshot']> = {}): ServerEvents[
   burning: false,
   knockouts: 0,
   backIn: 0,
-  others: [{ id: 'other', position: { x: 4, y: 0, z: 24 }, yaw: 0, pitch: 0, burning: false }],
+  others: [{ id: 'other', position: { x: 4, y: 0, z: 24 }, yaw: 0, pitch: 0, crouching: false, burning: false }],
   snowballs: [],
   splats: [],
   ...change,
@@ -92,8 +93,8 @@ function hear(...snapshots: ServerEvents['snapshot'][]): string[][] {
 
 describe('BattleSounds', () => {
   it('hears a throw once, and where someone else threw', () => {
-    const own = throwSnowball({ x: 0, y: 0, z: 24 }, 0, 0.3);
-    const theirs = throwSnowball({ x: 4, y: 0, z: 24 }, 1, 0);
+    const own = throwSnowball(at(0, 0, 24), 0, 0.3);
+    const theirs = throwSnowball(at(4, 0, 24), 1, 0);
     const later = { ...own, velocity: { ...own.velocity, y: own.velocity.y - 0.3 } };
     expect(hear(snapshot({ snowballs: [{ ...own, level: 0 }] }), snapshot({ snowballs: [{ ...later, level: 0 }, { ...theirs, level: 0 }] }))).toEqual([
       ['throw'],

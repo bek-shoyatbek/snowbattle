@@ -23,6 +23,10 @@ export interface MoveInput {
   /** 1 right, -1 left, 0 neither. */
   right: number;
   jump: boolean;
+  /** Sits down. The player stays down afterwards until there is room to stand. */
+  crouch: boolean;
+  /** Goes faster, but only forwards and not while sitting. */
+  sprint: boolean;
   /** Facing, in radians. See `Spawn.yaw`. */
   yaw: number;
 }
@@ -32,6 +36,7 @@ export interface MoveState {
   position: Vec3;
   velocity: Vec3;
   grounded: boolean;
+  crouching: boolean;
 }
 
 type Axis = keyof Vec3;
@@ -40,25 +45,32 @@ type Axis = keyof Vec3;
 export function stepMovement(map: GameMap, state: MoveState, input: MoveInput): MoveState {
   const position = { ...state.position };
   const velocity = { ...state.velocity };
+  // The feet stay where they are, so sitting down in the air doesn't make jumps reach higher.
+  const crouching = input.crouch || (state.crouching && !canStand(map, position));
 
-  accelerate(velocity, input, state.grounded);
+  const speed = crouching
+    ? PLAYER.crouchSpeed
+    : input.sprint && input.forward > 0
+      ? PLAYER.sprintSpeed
+      : PLAYER.runSpeed;
+  accelerate(velocity, input, state.grounded, speed);
   const jumped = state.grounded && input.jump;
   if (jumped) velocity.y = PLAYER.jumpSpeed;
   velocity.y = Math.max(velocity.y - GRAVITY * STEP_SECONDS, -MAX_FALL_SPEED);
 
   const solids = nearbySolids(map, position, velocity);
   const walking = state.grounded && !jumped;
-  moveSideways(solids, position, velocity, walking);
+  moveSideways(solids, position, velocity, walking, crouching);
 
   const fall = velocity.y * STEP_SECONDS;
-  const moved = slide(solids, position, 'y', fall);
+  const moved = slide(solids, position, 'y', fall, crouching);
   let grounded = moved !== fall && fall < 0;
   if (moved !== fall) velocity.y = 0;
 
   if (walking && !grounded) {
     // Stay on the stairs when walking down instead of falling off each step.
     const y = position.y;
-    if (slide(solids, position, 'y', -PLAYER.stepHeight) !== -PLAYER.stepHeight) {
+    if (slide(solids, position, 'y', -PLAYER.stepHeight, crouching) !== -PLAYER.stepHeight) {
       velocity.y = 0;
       grounded = true;
     } else {
@@ -66,10 +78,10 @@ export function stepMovement(map: GameMap, state: MoveState, input: MoveInput): 
     }
   }
 
-  return { position, velocity, grounded };
+  return { position, velocity, grounded, crouching };
 }
 
-function accelerate(velocity: Vec3, input: MoveInput, grounded: boolean): void {
+function accelerate(velocity: Vec3, input: MoveInput, grounded: boolean, speed: number): void {
   const sin = Math.sin(input.yaw);
   const cos = Math.cos(input.yaw);
   let x = input.right * cos - input.forward * sin;
@@ -80,8 +92,8 @@ function accelerate(velocity: Vec3, input: MoveInput, grounded: boolean): void {
     z /= length;
   }
 
-  const changeX = x * PLAYER.runSpeed - velocity.x;
-  const changeZ = z * PLAYER.runSpeed - velocity.z;
+  const changeX = x * speed - velocity.x;
+  const changeZ = z * speed - velocity.z;
   const change = Math.hypot(changeX, changeZ);
   if (change === 0) return;
   const limit = (grounded ? GROUND_ACCELERATION : AIR_ACCELERATION) * STEP_SECONDS;
@@ -96,20 +108,21 @@ function moveSideways(
   position: Vec3,
   velocity: Vec3,
   canStep: boolean,
+  crouching: boolean,
 ): void {
   const x = velocity.x * STEP_SECONDS;
   const z = velocity.z * STEP_SECONDS;
   const start = { ...position };
-  let movedX = slide(solids, position, 'x', x);
-  let movedZ = slide(solids, position, 'z', z);
+  let movedX = slide(solids, position, 'x', x, crouching);
+  let movedZ = slide(solids, position, 'z', z, crouching);
 
   if (canStep && (movedX !== x || movedZ !== z)) {
     // Something is in the way. Try the same move from one step higher.
     const raised = { ...start };
-    slide(solids, raised, 'y', PLAYER.stepHeight);
-    const raisedX = slide(solids, raised, 'x', x);
-    const raisedZ = slide(solids, raised, 'z', z);
-    slide(solids, raised, 'y', start.y - raised.y);
+    slide(solids, raised, 'y', PLAYER.stepHeight, crouching);
+    const raisedX = slide(solids, raised, 'x', x, crouching);
+    const raisedZ = slide(solids, raised, 'z', z, crouching);
+    slide(solids, raised, 'y', start.y - raised.y, crouching);
     if (Math.hypot(raisedX, raisedZ) > Math.hypot(movedX, movedZ) + EPSILON) {
       Object.assign(position, raised);
       movedX = raisedX;
@@ -125,9 +138,15 @@ function moveSideways(
  * Moves `position` along one axis until something solid is in the way.
  * Returns the distance moved, which is exactly `distance` if nothing was hit.
  */
-function slide(solids: readonly Box[], position: Vec3, axis: Axis, distance: number): number {
+function slide(
+  solids: readonly Box[],
+  position: Vec3,
+  axis: Axis,
+  distance: number,
+  crouching: boolean,
+): number {
   if (distance === 0) return 0;
-  const body = bodyAt(position);
+  const body = bodyAt({ position, crouching });
   let allowed = distance;
 
   for (const solid of solids) {
@@ -145,13 +164,21 @@ function slide(solids: readonly Box[], position: Vec3, axis: Axis, distance: num
   return allowed;
 }
 
-/** The space a player takes up when their feet are at this position. */
-export function bodyAt({ x, y, z }: Vec3): Box {
+/** The space a player takes up. */
+export function bodyAt({ position: { x, y, z }, crouching }: Pick<MoveState, 'position' | 'crouching'>): Box {
   const half = PLAYER.width / 2;
+  const height = crouching ? PLAYER.crouchHeight : PLAYER.height;
   return {
     min: { x: x - half, y, z: z - half },
-    max: { x: x + half, y: y + PLAYER.height, z: z + half },
+    max: { x: x + half, y: y + height, z: z + half },
   };
+}
+
+function canStand(map: GameMap, position: Vec3): boolean {
+  const body = bodyAt({ position, crouching: false });
+  return !map.solids.some(
+    (solid) => overlaps(body, solid, 'x') && overlaps(body, solid, 'y') && overlaps(body, solid, 'z'),
+  );
 }
 
 function overlapsOnOtherAxes(a: Box, b: Box, axis: Axis): boolean {
@@ -168,7 +195,7 @@ function overlaps(a: Box, b: Box, axis: Axis, margin = -EPSILON): boolean {
 
 /** The solids the player could touch during this step. */
 function nearbySolids(map: GameMap, position: Vec3, velocity: Vec3): Box[] {
-  const body = bodyAt(position);
+  const body = bodyAt({ position, crouching: false });
   const speed = Math.max(Math.abs(velocity.x), Math.abs(velocity.y), Math.abs(velocity.z));
   const reach = speed * STEP_SECONDS + 2 * PLAYER.stepHeight;
   return map.solids.filter(

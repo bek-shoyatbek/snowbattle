@@ -14,6 +14,8 @@ const ICONS = {
   edit: '<path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/>',
   move: '<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
   jump: '<path d="M12 17V4M6 10l6-6 6 6M5 21h14"/>',
+  run: '<circle cx="15" cy="4.5" r="2"/><path d="M13 8.5L10.5 14l4 2.5-1 5M10.5 14l-2 3.5H4M6.5 12L9 8.5h4l2.5 3 3.5.5"/>',
+  crouch: '<circle cx="9" cy="5.5" r="2.5"/><path d="M8.5 11v5.5h7V21M8.5 12.5l5 1M4 21h16"/>',
   reload: '<path d="M20 12a8 8 0 1 1-2.5-5.8L20 8M20 3v5h-5"/>',
   throw: '<circle cx="15" cy="9" r="5" fill="currentColor"/><path d="M3 21l6-6M3 14l3-3M10 21l3-3"/>',
   mouse: '<rect x="6" y="3" width="12" height="18" rx="6"/><path d="M12 3v7M6 10h12"/>',

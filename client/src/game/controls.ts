@@ -5,7 +5,7 @@ const RADIANS_PER_PIXEL = 0.0022;
 /** Higher than for the mouse, because a thumb has little room to move. */
 const RADIANS_PER_TOUCH_PIXEL = 0.006;
 const MAX_PITCH = Math.PI / 2 - 0.01;
-const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'Space']);
+const GAME_KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyR', 'KeyC', 'ShiftLeft', 'ShiftRight', 'Space']);
 /** How the left mouse button is listed among the held keys. */
 const THROW = 'MouseLeft';
 
@@ -50,6 +50,9 @@ export function startControls(
         forward: axis('KeyW', 'KeyS'),
         right: axis('KeyD', 'KeyA'),
         jump: held.has('Space'),
+        // Not Ctrl, because Ctrl+W closes the tab.
+        crouch: held.has('KeyC'),
+        sprint: held.has('ShiftLeft') || held.has('ShiftRight'),
         yaw: controls.yaw,
         pitch: controls.pitch,
         throwing: controls.clicked || held.has(THROW),
@@ -170,7 +173,14 @@ export function startControls(
     { signal },
   );
   document.addEventListener('keyup', (event) => held.delete(event.code), { signal });
-  window.addEventListener('blur', () => held.clear(), { signal });
+  window.addEventListener(
+    'blur',
+    () => {
+      held.clear();
+      touchLayer.show(touching);
+    },
+    { signal },
+  );
 
   return controls;
 }

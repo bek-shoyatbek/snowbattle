@@ -661,6 +661,11 @@ kbd {
   translate: -50% -50%;
 }
 
+.stick.sprinting {
+  border-color: #f5c542;
+  border-width: 5px;
+}
+
 .knob {
   position: absolute;
   inset: 30px;
@@ -678,7 +683,8 @@ kbd {
   font-size: 20px;
 }
 
-.touch button:active {
+.touch button:active,
+.touch button[aria-pressed='true'] {
   background: rgb(20 52 74 / 70%);
 }
 
@@ -722,6 +728,11 @@ kbd {
 .touch .touch-jump {
   right: calc(122px + env(safe-area-inset-right));
   bottom: calc(16px + env(safe-area-inset-bottom));
+}
+
+.touch .touch-crouch {
+  right: calc(104px + env(safe-area-inset-right));
+  bottom: calc(98px + env(safe-area-inset-bottom));
 }
 
 .touch .touch-reload {

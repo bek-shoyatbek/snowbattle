@@ -353,13 +353,13 @@ describe('rooms', () => {
 
     const step = { forward: 1, right: 0, jump: false, yaw: 1, pitch: 0.5, throwing: false, reload: false };
     runner.send({ event: 'input', data: { steps: [{ ...step, seq: 1, forward: 5 }] } });
-    runner.send({ event: 'input', data: { steps: [{ ...step, seq: 2 }, { ...step, seq: 3 }] } });
+    runner.send({ event: 'input', data: { steps: [{ ...step, seq: 2 }, { ...step, seq: 3, crouch: true }] } });
 
     await runner.waitFor({ event: 'snapshot', data: expect.objectContaining({ lastSeq: 3 }) });
     await watcher.waitFor({
       event: 'snapshot',
       data: expect.objectContaining({
-        others: [expect.objectContaining({ yaw: 1, pitch: 0.5 })],
+        others: [expect.objectContaining({ yaw: 1, pitch: 0.5, crouching: true })],
       }),
     });
   });

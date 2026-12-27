@@ -136,6 +136,7 @@ export interface OtherPlayer {
   position: Vec3;
   yaw: number;
   pitch: number;
+  crouching: boolean;
   burning: boolean;
 }
 

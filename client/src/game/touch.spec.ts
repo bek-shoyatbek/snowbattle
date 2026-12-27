@@ -14,4 +14,10 @@ describe('stickKeys', () => {
     expect(stickKeys(40, 5)).toEqual(['KeyD']);
     expect(stickKeys(-30, 30)).toEqual(['KeyA', 'KeyS']);
   });
+
+  it('runs when the thumb is far forwards, but not to the side or back', () => {
+    expect(stickKeys(0, -80)).toEqual(['KeyW', 'ShiftLeft']);
+    expect(stickKeys(80, 0)).toEqual(['KeyD']);
+    expect(stickKeys(0, 80)).toEqual(['KeyS']);
+  });
 });

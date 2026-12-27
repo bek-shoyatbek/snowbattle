@@ -4,7 +4,7 @@ Online multiplayer action game in the web browser. Think Counter-Strike, but the
 
 ## Status
 
-Players can join, look around in first person, run, jump, climb stairs, throw snowballs and knock each other out. Everyone plays against everyone for points, and the best player wins the match. All playing happens in rooms, where players wait in a lobby until the manager starts the match. The main page makes rooms and lists the public ones. Players log in with only a name. There are no teams yet, and players can walk through each other.
+Players can join, look around in first person, run, jump, sit down, climb stairs, throw snowballs and knock each other out. Everyone plays against everyone for points, and the best player wins the match. All playing happens in rooms, where players wait in a lobby until the manager starts the match. The main page makes rooms and lists the public ones. Players log in with only a name. There are no teams yet, and players can walk through each other.
 
 ## Commands
 
@@ -32,6 +32,8 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - `shared/src/movement.ts` moves a player by one step of 1/60 second. It must stay free of randomness, clocks and map-specific rules, because the server and the client both run it and have to get the same result.
 - The client moves its own player at once and sends the keys it used (`client/src/game/local-player.ts`). The server runs the same steps, limited to real time, and its answer wins.
 - The server sends positions 30 times a second. Other players are drawn 100 ms in the past so they move smoothly.
+- `sprint` only works forwards, and `crouch` wins over it. Sitting down lowers the body from the top while the feet stay, so it never makes a jump reach higher. Whoever lets go under a low ceiling stays down until there is room (`canStand`).
+- `bodyAt` and `throwSnowball` need to know whether the player sits, so pass them the whole `MoveState` or `OtherPlayer`.
 - Speeds and body size are in `shared/src/player.ts`. Changing them affects which gaps, crates and stairs work on every map.
 
 ## Snowballs
@@ -51,7 +53,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 ## Players
 
 - `client/src/game/figure.ts` draws the other players as children in snowsuits. It is all code, with no model files.
-- Snowballs hit the box from `bodyAt` (`shared/src/movement.ts`), not the drawing. `figure.spec.ts` checks that the figure fills that box and never leaves it, so run it after changing the shape.
+- Snowballs hit the box from `bodyAt` (`shared/src/movement.ts`), not the drawing. `figure.spec.ts` checks that the figure fills that box and never leaves it, both standing and sitting, so run it after changing the shape.
 - Players choose a coat, a hat, the colour of hat and scarf, and a skin tone, from the lists in `LOOKS` (`shared/src/character.ts`). To add one, add it there, and for a hat also in `HATS` in `figure.ts` and in `CharacterPicker.tsx`.
 - The browser remembers the choice, a random one the first time, and sends `character` after every `welcome` and change. Everyone gets it with the players in `lobby` and the scores in `match`, not in every snapshot.
 - No two players in a room wear the same coat, so that they are easy to tell apart. The server gives the next free one when the coat is taken (`dress` in `game-room.ts`). Keep at least as many coats as a room has players.
@@ -92,7 +94,8 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 ## Phones
 
 - `client/src/game/touch.ts` draws the stick and buttons. They press the same keys as the keyboard and mouse in `controls.ts`, so a new action needs a key there and a button in `BUTTONS`.
-- The stick has eight directions, because the server only accepts -1, 0 and 1.
+- The stick has eight directions, because the server only accepts -1, 0 and 1. Pushing it forwards past its ring runs, and the ring turns yellow.
+- A button with `toggle`, such as sitting down, stays pressed until the next tap, so the thumb is free to aim and throw.
 - Playing starts with a tap. Where the browser allows it, the game then goes full screen and sideways, and leaving full screen stops it.
 - Phone styles are in the `(pointer: coarse)` block of `client/src/index.css`. Keep the bottom corners free for the thumbs.
 - Phones start with a lower resolution and smaller shadows, and `game.ts` lowers the resolution further when the game runs below 45 frames a second.
@@ -114,7 +117,8 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - Both ends of a map are the same layout turned around, so neither side has an advantage. In the house only the furniture differs.
 - `forest.ts` and `house.ts` group their boxes by what they are (`forestParts`, `houseParts`), and the client gives each group a material. Move a box there and both collision and looks follow.
 - Players can jump out of every house window and off the terraces and the forest tower. A jump reaches about 1.08 m, so whatever they jump over is at most 1 m high, with at least 2.9 m from the floor to what is above it. Falling does no damage.
-- `shared/src/maps/maps.spec.ts` checks that players can walk to every spawn and floor, jump out everywhere they should, and cannot leave the map. Run it after moving anything.
+- Sitting hides a player behind the 1.35 m snow walls and the 1.2 m crates. Over a 1 m window sill they just see out, with the top of the head showing, and have to stand up to throw straight.
+- `shared/src/maps/maps.spec.ts` checks that players can walk to every spawn and floor, jump out everywhere they should, walking or running, and cannot leave the map, get onto the roof or get stuck whatever keys they press. Run it after moving anything.
 
 ## Online
 
@@ -156,6 +160,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - Three hits knock a player out for 3 seconds. Making 5 new snowballs takes 2 seconds, and starts with R or when they run out.
 - A room has up to 8 players, and whoever makes it picks the map. Rooms are private unless their maker chooses public.
 - In gun mode a rock comes after 3 hits (takes 2 hearts), fire after 6 (takes 1, then burns 2 more in 2 seconds) and a bomb after 10 (takes 2 from everyone within 3 m). A knockout costs one upgrade, and a new match starts everyone from plain snowballs.
+- Running is 7 m/s, normal speed 5.5 and sitting 2.5. There is no stamina. Computers hold Shift to run and C to sit. It is not Ctrl, because Ctrl+W closes the tab.
 - A hit gives 10 points and a knockout 20 more. A match lasts 3 minutes, with a 10 second break.
 - The server decides movement, hits, knockouts and points. The client sends player input and draws the result, so a modified client can't cheat by claiming hits.
 - The game loop and three.js objects stay outside React state. React handles menus, HUD and lobby, and does not re-render every frame.

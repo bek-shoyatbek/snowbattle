@@ -3,14 +3,17 @@ import { iconSvg, type IconName } from '../Icon';
 /** Thumb travel in CSS pixels: below the first nothing happens, at the second the stick is at its edge. */
 const STICK_DEAD_ZONE = 10;
 const STICK_RADIUS = 50;
-const STICK_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD'];
+/** Pushing the thumb forwards past the ring runs. */
+const STICK_SPRINT = 70;
+const STICK_KEYS = ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft'];
 
-/** Each button stands in for a key or mouse button of the desktop controls. */
-const BUTTONS = [
+/** Each button stands in for a key or mouse button of the desktop controls. A `toggle` stays pressed until the next tap. */
+const BUTTONS: { icon: IconName; label: string; key: string; toggle?: true }[] = [
   { icon: 'reload', label: 'Make new snowballs', key: 'KeyR' },
   { icon: 'jump', label: 'Jump', key: 'Space' },
+  { icon: 'crouch', label: 'Sit down', key: 'KeyC', toggle: true },
   { icon: 'throw', label: 'Throw', key: 'MouseLeft' },
-] as const;
+];
 
 export const isTouchDevice = () => window.matchMedia('(pointer: coarse)').matches;
 
@@ -51,9 +54,10 @@ export function addTouchLayer(parent: HTMLElement, { press, release, look, stop 
   stick.append(knob);
   layer.append(
     stick,
-    ...BUTTONS.map(({ icon, label, key }) => {
+    ...BUTTONS.map(({ icon, label, key, toggle }) => {
       const button = iconButton(icon, label);
       button.dataset.key = key;
+      if (toggle) button.ariaPressed = 'false';
       return button;
     }),
   );
@@ -70,6 +74,7 @@ export function addTouchLayer(parent: HTMLElement, { press, release, look, stop 
       if (keys.includes(key)) press(key);
       else release(key);
     }
+    stick.classList.toggle('sprinting', keys.includes('ShiftLeft'));
     const share = Math.min(1, STICK_RADIUS / Math.hypot(x, y));
     knob.style.translate = x || y ? `${x * share}px ${y * share}px` : '';
   };
@@ -91,12 +96,21 @@ export function addTouchLayer(parent: HTMLElement, { press, release, look, stop 
   layer.addEventListener('pointerdown', (event) => {
     if (event.target === exit) return;
     const { pointerId, clientX: x, clientY: y } = event;
-    const key = (event.target as HTMLElement).dataset.key;
+    const button = event.target as HTMLElement;
+    const { key } = button.dataset;
     const steering = [...fingers.values()].some(({ use }) => use === 'stick');
     if (!key && !steering && x < layer.clientWidth / 2) {
       fingers.set(pointerId, { x, y, use: 'stick' });
       stick.style.left = `${x}px`;
       stick.style.top = `${y}px`;
+      return;
+    }
+    if (key && button.ariaPressed) {
+      const pressed = button.ariaPressed === 'false';
+      button.ariaPressed = String(pressed);
+      if (pressed) press(key);
+      else release(key);
+      fingers.set(pointerId, { x, y, use: 'look' });
       return;
     }
     fingers.set(pointerId, { x, y, use: 'look', key });
@@ -123,6 +137,7 @@ export function addTouchLayer(parent: HTMLElement, { press, release, look, stop 
   return {
     show(shown) {
       for (const id of [...fingers.keys()]) lift(id);
+      for (const button of layer.querySelectorAll('[aria-pressed]')) button.ariaPressed = 'false';
       layer.hidden = !shown;
     },
     remove: () => layer.remove(),
@@ -148,6 +163,7 @@ export function stickKeys(x: number, y: number): string[] {
   if (distance < STICK_DEAD_ZONE) return [];
   const keys: string[] = [];
   if (y / distance <= -0.5) keys.push('KeyW');
+  if (y / distance <= -0.5 && distance >= STICK_SPRINT) keys.push('ShiftLeft');
   if (x / distance <= -0.5) keys.push('KeyA');
   if (y / distance >= 0.5) keys.push('KeyS');
   if (x / distance >= 0.5) keys.push('KeyD');

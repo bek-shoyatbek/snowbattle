@@ -11,6 +11,9 @@ const SNOW = '#ffffff';
 
 const HIP_HEIGHT = 0.5;
 const HEAD_HEIGHT = 1.4;
+const KNEE_DROP = 0.21;
+/** Where the parts go when sitting: knees up in front, and the coat bunched up on them. */
+const SITTING = { hip: 0.285, thigh: 1.7, shin: -1.9, swing: 0.2, coat: 0.66, coatY: -0.157, head: 0.8 };
 /** The furthest a leg swings, in radians. More would put the feet outside the body box. */
 const LEG_SWING = 0.35;
 /** The head turns this much of the way up or down, which keeps the hat above the body. */
@@ -18,8 +21,8 @@ const HEAD_PITCH = 0.6;
 
 export interface Figure {
   body: THREE.Group;
-  /** `swing` goes from -1 to 1, and is 0 when standing still. */
-  pose(pitch: number, swing: number): void;
+  /** `swing` goes from -1 to 1, and is 0 when standing still. `crouch` goes from 0 to 1, when sitting. */
+  pose(pitch: number, swing: number, crouch?: number): void;
 }
 
 /**
@@ -62,25 +65,42 @@ export function createFigure(character: Character): Figure {
     paint(new THREE.SphereGeometry(0.225, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, 0.95, 1).translate(0, 0.08, 0), hat),
     ...HATS[LOOKS.hat[character.hat]!](hat),
   );
-  head.position.y = HEAD_HEIGHT;
 
   const [left, right] = [-0.115, 0.115].map((x) => {
-    const leg = part(
-      paint(new THREE.CylinderGeometry(0.115, 0.09, 0.42, 8).translate(0, -0.17, 0), TROUSERS),
-      paint(new THREE.BoxGeometry(0.13, 0.13, 0.2).translate(0, 0.065 - HIP_HEIGHT, -0.02), BOOTS),
+    const thigh = part(
+      paint(new THREE.CylinderGeometry(0.115, 0.1, 0.25, 8).translate(0, 0.04 - 0.125, 0), TROUSERS),
+      paint(ball(0.098, 0, -KNEE_DROP, 0), TROUSERS),
     );
-    leg.position.set(x, HIP_HEIGHT, 0);
-    return leg;
-  }) as [THREE.Mesh, THREE.Mesh];
+    const shin = part(
+      paint(new THREE.CylinderGeometry(0.1, 0.09, 0.17, 8).translate(0, -0.085, 0), TROUSERS),
+      paint(new THREE.BoxGeometry(0.13, 0.13, 0.2).translate(0, 0.065 + KNEE_DROP - HIP_HEIGHT, -0.02), BOOTS),
+    );
+    shin.position.y = -KNEE_DROP;
+    thigh.position.x = x;
+    thigh.add(shin);
+    return { thigh, shin };
+  }) as [Leg, Leg];
 
-  return {
-    body: new THREE.Group().add(torso, head, left, right),
-    pose(pitch, swing) {
-      head.rotation.x = pitch * HEAD_PITCH;
-      left.rotation.x = swing * LEG_SWING;
-      right.rotation.x = -left.rotation.x;
-    },
+  const pose: Figure['pose'] = (pitch, swing, crouch = 0) => {
+    const { lerp } = THREE.MathUtils;
+    head.rotation.x = pitch * HEAD_PITCH;
+    head.position.y = lerp(HEAD_HEIGHT, SITTING.head, crouch);
+    torso.scale.y = lerp(1, SITTING.coat, crouch);
+    torso.position.y = SITTING.coatY * crouch;
+    for (const [{ thigh, shin }, side] of [[left, 1], [right, -1]] as const) {
+      thigh.position.y = lerp(HIP_HEIGHT, SITTING.hip, crouch);
+      thigh.rotation.x = side * swing * LEG_SWING * lerp(1, SITTING.swing, crouch) + SITTING.thigh * crouch;
+      shin.rotation.x = SITTING.shin * crouch;
+    }
   };
+  pose(0, 0);
+  return { body: new THREE.Group().add(torso, head, left.thigh, right.thigh), pose };
+}
+
+interface Leg {
+  thigh: THREE.Mesh;
+  /** Hangs from the knee. */
+  shin: THREE.Mesh;
 }
 
 /** What makes each hat different. They all sit on the same cap, around the middle of the head. */

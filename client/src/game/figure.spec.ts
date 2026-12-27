@@ -5,12 +5,12 @@ import { createFigure } from './figure';
 
 describe('createFigure', () => {
   // A circle as wide as the body box fits in it however the figure turns.
-  const poses = [[0, 0], [Math.PI / 2, 1], [-Math.PI / 2, -1]] as const;
-  it.each(LOOKS.hat.flatMap((name, hat) => poses.map(([pitch, swing]) => ({ name, hat, pitch, swing }))))(
-    'fills the body box without leaving it, with $name, looking $pitch and swinging $swing',
-    ({ hat, pitch, swing }) => {
+  const poses = [0, 1].flatMap((crouch) => [[0, 0, crouch], [Math.PI / 2, 1, crouch], [-Math.PI / 2, -1, crouch]] as const);
+  it.each(LOOKS.hat.flatMap((name, hat) => poses.map(([pitch, swing, crouch]) => ({ name, hat, pitch, swing, crouch }))))(
+    'fills the body box without leaving it, with $name, looking $pitch, swinging $swing and crouching $crouch',
+    ({ hat, pitch, swing, crouch }) => {
       const { body, pose } = createFigure({ coat: 0, hatColor: 0, hat, skin: 0 });
-      pose(pitch, swing);
+      pose(pitch, swing, crouch);
       body.updateMatrixWorld(true);
       let widest = 0;
       let top = 0;
@@ -26,11 +26,12 @@ describe('createFigure', () => {
           bottom = Math.min(bottom, point.y);
         }
       });
+      const height = crouch ? PLAYER.crouchHeight : PLAYER.height;
       expect(widest).toBeLessThanOrEqual(PLAYER.width / 2 + 0.005);
       expect(widest).toBeGreaterThan(PLAYER.width / 2 - 0.05);
-      expect(top).toBeLessThanOrEqual(PLAYER.height);
+      expect(top).toBeLessThanOrEqual(height);
       expect(bottom).toBeGreaterThan(-0.02);
-      if (pitch === 0) expect(top).toBeGreaterThan(PLAYER.height - 0.05);
+      if (pitch === 0) expect(top).toBeGreaterThan(height - 0.05);
     },
   );
 });

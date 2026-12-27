@@ -57,7 +57,10 @@ function parseStep(value: unknown): InputStep | undefined {
   if (typeof throwing !== 'boolean' || typeof reload !== 'boolean') return undefined;
   if (!isDirection(forward) || !isDirection(right)) return undefined;
   if (!isAngle(yaw) || !isAngle(pitch)) return undefined;
-  return { seq: seq as number, forward, right, jump, yaw, pitch, throwing, reload };
+  // Pages opened before these existed don't send them, and must still be able to play.
+  const crouch = value.crouch === true;
+  const sprint = value.sprint === true;
+  return { seq: seq as number, forward, right, jump, crouch, sprint, yaw, pitch, throwing, reload };
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

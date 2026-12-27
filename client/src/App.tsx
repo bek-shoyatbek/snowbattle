@@ -12,7 +12,9 @@ import { playerName, room, saveCharacter, savedCharacter } from './net/room';
 /** What the keys do, on computers. */
 const KEYS: { keys: string[]; icon: IconName; label: string }[] = [
   { keys: ['W', 'A', 'S', 'D'], icon: 'move', label: 'Move' },
+  { keys: ['Shift'], icon: 'run', label: 'Run' },
   { keys: ['Space'], icon: 'jump', label: 'Jump' },
+  { keys: ['C'], icon: 'crouch', label: 'Sit down' },
   { keys: ['R'], icon: 'reload', label: 'Make new snowballs' },
 ];
 

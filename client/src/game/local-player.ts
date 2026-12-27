@@ -1,4 +1,5 @@
 import {
+  PLAYER,
   STEP_SECONDS,
   stepMovement,
   type GameMap,
@@ -8,7 +9,7 @@ import {
   type Vec3,
 } from '@snowbattle/shared';
 
-/** How quickly the view catches up after a stair or a correction. */
+/** How quickly the view catches up after a stair, a correction or sitting down. */
 const SMOOTHING_PER_SECOND = 14;
 /** Corrections larger than this, such as a respawn, are shown at once. */
 const MAX_SMOOTHED_METRES = 2;
@@ -31,6 +32,8 @@ export class LocalPlayer {
   private unusedSeconds = 0;
   /** Difference between where the player is drawn and where they are. */
   private offset: Vec3 = { x: 0, y: 0, z: 0 };
+  /** How far to draw the eyes above the feet. */
+  eyeHeight: number = PLAYER.eyeHeight;
 
   constructor(
     private readonly map: GameMap,
@@ -69,6 +72,8 @@ export class LocalPlayer {
     this.offset.x *= keep;
     this.offset.y *= keep;
     this.offset.z *= keep;
+    const eyeHeight = this.state.crouching ? PLAYER.crouchEyeHeight : PLAYER.eyeHeight;
+    this.eyeHeight = eyeHeight + (this.eyeHeight - eyeHeight) * keep;
     return steps;
   }
 
