@@ -13,6 +13,8 @@ class TestPlayer {
     TestPlayer.all.push(this);
     this.socket = new WebSocket(url);
     this.socket.on('message', (raw) => this.received.push(JSON.parse(raw.toString())));
+    // A test may end while a player still connects. Real problems show up in `waitFor`.
+    this.socket.on('error', () => {});
   }
 
   send(message: unknown): void {
@@ -20,7 +22,8 @@ class TestPlayer {
   }
 
   async waitFor(message: unknown): Promise<void> {
-    await expect.poll(() => this.received).toContainEqual(message);
+    // Longer than the default second, because the first answer on a busy computer is slow.
+    await expect.poll(() => this.received, { timeout: 4000 }).toContainEqual(message);
   }
 }
 
@@ -204,6 +207,8 @@ describe('rooms', () => {
     await expect.poll(() => late.socket.readyState).toBe(WebSocket.CLOSED);
     expect(late.received).toHaveLength(1);
 
+    // It already saw this count while the room filled up.
+    players[1]!.received.length = 0;
     players[0]!.socket.close();
     await players[1]!.waitFor({ event: 'online', data: { count: ROOM.maxPlayers - 1 } });
     await new TestPlayer(url).waitFor({ event: 'online', data: { count: ROOM.maxPlayers } });

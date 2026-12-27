@@ -156,4 +156,5 @@ When one of these is decided, move it out of this list to "Decided".
 
 - TypeScript in strict mode on both sides.
 - Never commit secrets. Keep them in `.env`, and list the variable names in `.env.example`.
-- Keep this file and `README.md` up to date when the stack, layout or commands change.
+- Keep this file, `README.md` and `CONTRIBUTING.md` up to date when the stack, layout or commands change.
+- Commands in `package.json` have to work on Windows too. GitHub runs the checks on Linux and Windows for every pull request (`.github/workflows/checks.yml`).
