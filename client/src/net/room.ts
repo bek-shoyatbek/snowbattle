@@ -1,7 +1,6 @@
 import {
-  LOOKS,
-  LOOK_NAMES,
   cleanName,
+  randomCharacter,
   readCharacter,
   readRoom,
   roomCode,
@@ -43,9 +42,7 @@ export function savedCharacter(): Character {
     // Not JSON, so it is replaced below.
   }
   if (saved) return saved;
-  const random = Object.fromEntries(
-    LOOK_NAMES.map((look) => [look, Math.floor(Math.random() * LOOKS[look].length)]),
-  ) as Character;
+  const random = randomCharacter();
   saveCharacter(random);
   return random;
 }

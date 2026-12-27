@@ -38,6 +38,7 @@ const ICONS = {
   down: '<path d="M6 9l6 6 6-6"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   turn: '<rect x="3" y="3" width="10" height="16" rx="2"/><path d="M16 6c3.5 1 5 4 4 8M17 12l3 3 2.5-3.5"/>',
+  dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><g stroke-width="3"><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01"/></g>',
   coat: '<path d="M8 3L3 7l2 5 2-1v10h10V11l2 1 2-5-5-4c-1 2-7 2-8 0zM12 5v16"/>',
   scarf: '<path d="M4 6c5 3 11 3 16 0v4c-5 3-11 3-16 0zM13 12v9h4v-9.5"/>',
   face: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 14.5c2 2.5 5 2.5 7 0M9 9.5v.5M15 9.5v.5"/>',

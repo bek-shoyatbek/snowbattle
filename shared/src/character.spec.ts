@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LOOKS, readCharacter } from './character.js';
+import { LOOKS, randomCharacter, readCharacter } from './character.js';
 import { ROOM } from './room.js';
 
 describe('readCharacter', () => {
@@ -14,6 +14,16 @@ describe('readCharacter', () => {
     'refuses %j',
     (value) => expect(readCharacter(value)).toBeUndefined(),
   );
+});
+
+it('makes up valid characters that never wear a taken coat', () => {
+  const free = 5;
+  const taken = [...LOOKS.coat.keys()].filter((coat) => coat !== free);
+  for (let i = 0; i < 100; i++) {
+    const character = randomCharacter(taken);
+    expect(readCharacter(character)).toEqual(character);
+    expect(character.coat).toBe(free);
+  }
 });
 
 it('has a different coat for everyone in a full room', () => {

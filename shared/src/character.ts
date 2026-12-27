@@ -15,6 +15,13 @@ export type Character = Record<Look, number>;
 
 export const LOOK_NAMES = Object.keys(LOOKS) as Look[];
 
+/** A surprise, but never in one of the `takenCoats`. */
+export function randomCharacter(takenCoats: number[] = []): Character {
+  const pick = <T>(list: readonly T[]) => list[Math.floor(Math.random() * list.length)]!;
+  const random = Object.fromEntries(LOOK_NAMES.map((look) => [look, pick([...LOOKS[look].keys()])])) as Character;
+  return { ...random, coat: pick([...LOOKS.coat.keys()].filter((coat) => !takenCoats.includes(coat))) };
+}
+
 /** Returns undefined unless every look is one of those in `LOOKS`. */
 export function readCharacter(value: unknown): Character | undefined {
   if (typeof value !== 'object' || value === null) return undefined;

@@ -1,4 +1,4 @@
-import { LOOKS, cleanName, type Character } from '@snowbattle/shared';
+import { LOOKS, cleanName, randomCharacter, type Character } from '@snowbattle/shared';
 import { useEffect, useRef, useState } from 'react';
 import { Icon, type IconName } from './Icon';
 import { NameField } from './RoomMenu';
@@ -66,10 +66,16 @@ export function CharacterPicker({ character: before, takenCoats, name: nameBefor
             </label>
           ))}
         </div>
-        <button type="submit">
-          <Icon name="check" />
-          Done
-        </button>
+        <div className="row">
+          <button type="button" className="light" onClick={() => setCharacter(randomCharacter(takenCoats))}>
+            <Icon name="dice" />
+            Surprise me
+          </button>
+          <button type="submit">
+            <Icon name="check" />
+            Done
+          </button>
+        </div>
       </div>
     </form>
   );
