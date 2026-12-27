@@ -16,17 +16,16 @@ Run these from the root of the project.
 - `PHONE=1 pnpm dev`: the same, and phones on the same Wi-Fi can open the "Network" address it prints
 - `pnpm test`: all tests
 - `pnpm typecheck`, `pnpm lint`, `pnpm build`
-- `pnpm start`: run the built server only. It does not serve the client.
 
 ## Layout
 
 A pnpm workspace with three packages:
 
 - `client/`: the web app, built with Vite. `src/game/game.ts` ties the game together, `src/game/maps` decides how maps look, and `src/net` holds the WebSocket connection.
-- `server/`: the NestJS app. `src/game/game.gateway.ts` handles connections and messages, and `src/game/world.ts` is one running game.
+- `server/`: a Cloudflare Worker with Durable Objects. `src/game/game-room.ts` handles the connections and messages of one room, `src/game/lobby.ts` the list of public rooms, and `src/game/world.ts` is one running game.
 - `shared/`: message types, maps and movement, used by both sides. The others import its built `dist/`, so it is built first. The root scripts do that.
 
-To add a message, define it in `shared/src/messages.ts`, check it in `server/src/game/parse-message.ts` if clients send it, then handle it in the gateway and in the client.
+To add a message, define it in `shared/src/messages.ts`, check it in `server/src/game/parse-message.ts` if clients send it, then handle it in `game-room.ts` and in the client.
 
 ## Movement
 
@@ -67,15 +66,15 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - A room is only its link, `/?room=<code>&map=<id>` (`shared/src/room.ts`). The server starts the room when the first player connects and forgets it when the last one leaves, so a link keeps working later and after a deploy.
 - Anyone with the link can join, unless the room has a password. The first player's link decides the map.
 - A password is optional and chosen when making the room. The link then ends in `&locked=1` but never holds the password. The server answers `locked`, and the client sends the password in `join`, one try for each connection.
-- The server keeps passwords only in memory, for 24 hours after the last player leaves (`KEEP_PASSWORD_MS` in the gateway). After that or a restart, the first player to come back sets it again.
+- The server stores passwords until 24 hours after the last player leaves (`KEEP_PASSWORD_MS` in `game-room.ts`), also through a deploy. After that, the first player to come back sets it again.
 - The browser tab remembers the password it entered (`client/src/net/room.ts`), so reconnecting doesn't ask again.
 - Whoever makes a room chooses private (the default) or public. A public room's link ends in `&public=1`, and it never has a password. As with the map, the first player's link decides, so a running private room can't be made public.
-- Without a room in the address, the main page lists the public rooms and makes new ones, in front of a map nobody plays on. The server keeps such connections in `lobby` and sends them `rooms` at every change.
+- Without a room in the address, the main page lists the public rooms and makes new ones, in front of a map nobody plays on. The server's `Lobby` keeps such connections and sends them `rooms` at every change.
 - Players type a name before anything else, and the browser remembers it (`client/src/net/room.ts`). There are no accounts or passwords for players, and two can have the same name. The client sends `name` after every `welcome`, and `cleanName` in `shared` makes it safe to show on both sides.
 - Players leave with "Exit" in the menu. The exit button shown while playing, or Esc on computers, only opens that menu, so nobody leaves by accident.
 - `ROOM` has the player limit and the maps that the main page offers. Every map there needs a spawn for each player.
-- The gateway keeps one `World` for each game. When a room is full it sends `full` and disconnects, and the client keeps trying until there is a place.
-- The gateway drops players whose browser stops answering within 20 seconds, so sleeping phones don't keep a place.
+- Each `GameRoom` has one `World`. When a room is full it sends `full` and disconnects, and the client keeps trying until there is a place.
+- A room drops players whose browser sends nothing for 20 to 30 seconds, so sleeping phones don't keep a place. Browsers also slow down a tab that was in the background for minutes, so it can lose its place too.
 - The screens use icons and short words, not instructions. Icons are in `client/src/Icon.tsx`. Every icon without a word next to it needs an `aria-label` around it.
 - `client/src/RoomMenu.tsx` has the buttons, the link and the password form. On phones the link goes to the share sheet, without a text, because on iPhones Copy would then take the text and drop the link.
 
@@ -108,20 +107,21 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 
 ## Online
 
-- Players open https://snowbattle.bekdev.uz, the built client on Cloudflare Workers static assets (`client/wrangler.jsonc`). It connects to https://snowbattle-api.bekdev.uz, a Cloudflare Tunnel to the game server on Bek's Mac, port 3131.
-- Every push to `main` goes online by itself within a few minutes, client and server together, if the tests and build pass. Only push finished work. A deploy restarts the server, so it ends every running match. Players get back into their room by themselves.
-- `deploy/deploy.sh` does this on the Mac, in a separate checkout at `~/projects/snowbattle-live`. Don't edit files there. The result shows next to the commit on GitHub, and logs are in `~/Library/Logs/snowbattle/`.
-- `deploy/install.sh` sets up the background jobs. Run it again from the live checkout after changing it or installing another Node version.
-- The game is offline while the Mac is off, asleep or logged out.
-- Through the tunnel a round trip took about 205 ms when measured from Bek's Mac on 2026-12-27, much more than on localhost, so check how things feel on the online game too.
+- Everything runs on Cloudflare's free Workers plan: https://snowbattle.bekdev.uz serves the built client and takes the WebSockets at `/ws`. `wrangler.jsonc` sets it up.
+- `server/src/index.ts` sends each connection to a Durable Object: `GameRoom`, one for each room code, or `Lobby`, a single one with the list of public rooms. Cloudflare starts a room near its first player.
+- `pnpm build && pnpm run deploy` puts the current files online. It restarts the rooms, so it ends every running match. Players get back into their room by themselves.
+- Free Durable Objects allow 100,000 requests and 13,000 GB-s a day, until 00:00 UTC. A room uses 0.125 GB-s each second someone is in it, so all rooms together get about 28 hours a day.
+- Each player sends about 30 messages a second. How often clients send decides how long people can play, so think twice before sending more.
+- The limits are for the whole Cloudflare account, so other projects there share them.
+- A room only runs timers while someone plays, and the lobby sleeps between changes. Keep it so, because time awake counts.
+- A round trip took about 90 ms when measured on 2026-12-27, much more than on localhost, so check how things feel on the online game too.
 
 ## Stack
 
 - Client: React + TypeScript, with three.js for 3D
-- Server: Node.js with NestJS, TypeScript
-- Realtime: plain WebSocket at `/ws` (Nest's `ws` adapter), with JSON messages shaped like `{ event, data }`
+- Server: Cloudflare Workers with Durable Objects, TypeScript
+- Realtime: plain WebSocket at `/ws` from Durable Objects, with JSON messages shaped like `{ event, data }`
 - Package manager: pnpm, with a workspace
-- TypeScript stays on 6.0 because the Nest CLI needs it
 
 ## Decided
 
@@ -129,7 +129,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - Players carry 5 snowballs
 - No aiming line. It was tried and removed.
 - Hits give points, and the player with the most points wins
-- Hosting: client on Cloudflare, server on Bek's Mac behind a Cloudflare Tunnel, deployed from GitHub
+- Hosting: client and server on Cloudflare's free Workers plan, so that it needs no computer of our own
 - All playing happens in rooms that players make and share with friends, with a password if they like. There is no open game on the main page, but it lists public rooms that everyone can join.
 - Two modes: simple, and gun mode, where a player's snowballs get better as they hit more people
 - Two maps to start with: a compact forest, and a house with obstacles and several floors

@@ -1,0 +1,17 @@
+{
+  "name": "snowbattle",
+  "main": "server/src/index.ts",
+  "compatibility_date": "2026-12-17",
+  // The built client. Only WebSockets go to the server.
+  "assets": { "directory": "client/dist", "run_worker_first": ["/ws"] },
+  "durable_objects": {
+    "bindings": [
+      { "name": "ROOMS", "class_name": "GameRoom" },
+      { "name": "LOBBY", "class_name": "Lobby" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom", "Lobby"] }],
+  "routes": [{ "pattern": "snowbattle.bekdev.uz", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false
+}

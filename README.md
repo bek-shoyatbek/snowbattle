@@ -5,7 +5,7 @@ An online multiplayer snowball fight in the browser. Like Counter-Strike, but on
 ## Stack
 
 - **Client:** React, TypeScript, three.js
-- **Server:** Node.js, NestJS
+- **Server:** Cloudflare Workers with Durable Objects
 - **Realtime:** WebSocket
 
 ## Status

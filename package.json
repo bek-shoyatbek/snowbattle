@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "pnpm --filter @snowbattle/shared build && pnpm -r --parallel dev",
     "build": "pnpm -r build",
-    "start": "pnpm --filter @snowbattle/server start",
+    "deploy": "pnpm --filter @snowbattle/server run deploy",
     "test": "pnpm --filter @snowbattle/shared build && pnpm -r test",
     "typecheck": "pnpm --filter @snowbattle/shared build && pnpm -r typecheck",
     "lint": "oxlint client server shared"

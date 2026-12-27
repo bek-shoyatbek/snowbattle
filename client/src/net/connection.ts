@@ -15,8 +15,7 @@ export interface Connection {
 
 /** Connects to a room, or without one to the list of public rooms, and reconnects whenever the connection drops. */
 export function connect(room: Room | undefined, handlers: Handlers): Connection {
-  // Online the game server has its own address. In development it shares the page's.
-  const url = new URL(WS_PATH, import.meta.env.VITE_SERVER_URL ?? window.location.href);
+  const url = new URL(WS_PATH, window.location.href);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
   if (room) url.search = roomQuery(room);
 

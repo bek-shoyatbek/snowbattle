@@ -1,18 +1,16 @@
-import type { AddressInfo } from 'node:net';
-import type { INestApplication } from '@nestjs/common';
-import { WsAdapter } from '@nestjs/platform-ws';
-import { Test } from '@nestjs/testing';
-import { ROOM, WS_PATH, roomQuery, type Mode, type ServerMessage } from '@snowbattle/shared';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { ROOM, WS_PATH, roomCode, roomQuery, type Mode, type ServerMessage } from '@snowbattle/shared';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { unstable_startWorker } from 'wrangler';
 import { WebSocket } from 'ws';
-import { AppModule } from '../app.module.js';
 
 /** A test player that records every message it receives. */
 class TestPlayer {
+  static readonly all: TestPlayer[] = [];
   readonly received: ServerMessage[] = [];
   readonly socket: WebSocket;
 
   constructor(url: string) {
+    TestPlayer.all.push(this);
     this.socket = new WebSocket(url);
     this.socket.on('message', (raw) => this.received.push(JSON.parse(raw.toString())));
   }
@@ -26,26 +24,35 @@ class TestPlayer {
   }
 }
 
-describe('GameGateway', () => {
-  let app: INestApplication;
+describe('rooms', () => {
+  let worker: Awaited<ReturnType<typeof unstable_startWorker>>;
   let server: string;
-  /** A room without a password. */
+  /** Two rooms that no other test uses. The first has no password. */
+  let code: string;
+  let otherCode: string;
   let url: string;
+  const newCode = () => roomCode(crypto.getRandomValues(new Uint8Array(8)));
   const roomUrl = (code: string, mapId = 'forest', locked = false, isPublic = false, mode: Mode = 'simple') =>
     `${server}?${roomQuery({ code, mapId, mode, locked, isPublic })}`;
 
-  beforeEach(async () => {
-    const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
-    app = module.createNestApplication();
-    app.useWebSocketAdapter(new WsAdapter(app));
-    await app.listen(0);
-    const { port } = app.getHttpServer().address() as AddressInfo;
-    server = `ws://localhost:${port}${WS_PATH}`;
-    url = roomUrl('00000000');
+  beforeAll(async () => {
+    worker = await unstable_startWorker({
+      config: '../wrangler.jsonc',
+      dev: { server: { port: 0 }, inspector: false, persist: false, logLevel: 'error' },
+    });
+    server = new URL(WS_PATH, await worker.url).href.replace('http', 'ws');
+  }, 30_000);
+
+  afterAll(() => worker.dispose());
+
+  beforeEach(() => {
+    code = newCode();
+    otherCode = newCode();
+    url = roomUrl(code);
   });
 
-  afterEach(async () => {
-    await app.close();
+  afterEach(() => {
+    for (const { socket } of TestPlayer.all.splice(0)) socket.terminate();
   });
 
   it('welcomes a new player with an id and the map', async () => {
@@ -64,13 +71,13 @@ describe('GameGateway', () => {
     const hidden = new TestPlayer(url);
     await hidden.waitFor({ event: 'online', data: { count: 1 } });
     // Adding `public` to the link does not list a room that is already private.
-    const sneaky = new TestPlayer(roomUrl('00000000', 'forest', false, true));
+    const sneaky = new TestPlayer(roomUrl(code, 'forest', false, true));
     await sneaky.waitFor({ event: 'online', data: { count: 2 } });
 
-    const host = new TestPlayer(roomUrl('abcdefgh', 'house', false, true, 'gun'));
-    await visitor.waitFor(list({ code: 'abcdefgh', mapId: 'house', mode: 'gun', players: 1 }));
-    const guest = new TestPlayer(roomUrl('abcdefgh', 'house', false, true));
-    await visitor.waitFor(list({ code: 'abcdefgh', mapId: 'house', mode: 'gun', players: 2 }));
+    const host = new TestPlayer(roomUrl(otherCode, 'house', false, true, 'gun'));
+    await visitor.waitFor(list({ code: otherCode, mapId: 'house', mode: 'gun', players: 1 }));
+    const guest = new TestPlayer(roomUrl(otherCode, 'house', false, true));
+    await visitor.waitFor(list({ code: otherCode, mapId: 'house', mode: 'gun', players: 2 }));
     // The first player's link decides the mode, like the map.
     await guest.waitFor({ event: 'welcome', data: expect.objectContaining({ mode: 'gun' }) });
 
@@ -78,7 +85,18 @@ describe('GameGateway', () => {
     host.socket.close();
     guest.socket.close();
     await visitor.waitFor(list());
-    expect(JSON.stringify(visitor.received)).not.toContain('00000000');
+    expect(JSON.stringify(visitor.received)).not.toContain(code);
+  });
+
+  it('lists the right number of players when many join at once', async () => {
+    const visitor = new TestPlayer(server);
+    const link = roomUrl(code, 'forest', false, true);
+    for (let i = 0; i < ROOM.maxPlayers; i++) new TestPlayer(link);
+    const listed = () => {
+      const last = visitor.received.findLast(({ event }) => event === 'rooms');
+      return last?.event === 'rooms' && last.data.rooms.find((room) => room.code === code)?.players;
+    };
+    await expect.poll(listed).toBe(ROOM.maxPlayers);
   });
 
   it('shows everyone the names that players send, cleaned up', async () => {
@@ -131,10 +149,10 @@ describe('GameGateway', () => {
 
   it('keeps rooms apart', async () => {
     const outsider = new TestPlayer(url);
-    const host = new TestPlayer(roomUrl('abcdefgh', 'house'));
+    const host = new TestPlayer(roomUrl(otherCode, 'house'));
     await host.waitFor({ event: 'welcome', data: expect.objectContaining({ mapId: 'house' }) });
     // The room already plays a map, so another one in the link changes nothing.
-    const friend = new TestPlayer(roomUrl('abcdefgh', 'forest'));
+    const friend = new TestPlayer(roomUrl(otherCode, 'forest'));
     await friend.waitFor({ event: 'welcome', data: expect.objectContaining({ mapId: 'house' }) });
     for (const player of [host, friend]) {
       await player.waitFor({ event: 'online', data: { count: 2 } });
@@ -149,7 +167,7 @@ describe('GameGateway', () => {
 
   it('only lets players with the password into a locked room, also after everyone left', async () => {
     const join = async (password: string, locked = true) => {
-      const player = new TestPlayer(roomUrl('abcdefgh', 'forest', locked));
+      const player = new TestPlayer(roomUrl(otherCode, 'forest', locked));
       await player.waitFor({ event: 'locked', data: { wrong: false } });
       player.send({ event: 'join', data: { password } });
       return player;

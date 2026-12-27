@@ -205,7 +205,8 @@ export function startGame(
     }
   };
 
-  const ping = () => connection.send({ event: 'ping', data: { sentAt: performance.now() } });
+  /** Only in a room. The main page doesn't show the answer, and each ping would wake the lobby. */
+  const ping = () => room && connection.send({ event: 'ping', data: { sentAt: performance.now() } });
   const connection = connect(room, {
     onOpen: ping,
     onMessage: receive,
