@@ -13,9 +13,20 @@ import {
 
 const NAME_KEY = 'name';
 const CHARACTER_KEY = 'character';
+const KEY_KEY = 'key';
 
 /** What this browser's player is called, or empty before they log in. */
 export const playerName = cleanName(localStorage.getItem(NAME_KEY) ?? '');
+
+/** Tells rooms which ones this browser made. Never shown to anyone. */
+export const playerKey = localStorage.getItem(KEY_KEY) ?? newKey();
+
+function newKey(): string {
+  // Not randomUUID, which browsers only have on https and localhost.
+  const key = crypto.getRandomValues(new Uint32Array(4)).join('-');
+  localStorage.setItem(KEY_KEY, key);
+  return key;
+}
 
 /** Loads the page again, which then uses the name. */
 export function logIn(name: string): void {

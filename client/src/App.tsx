@@ -2,6 +2,7 @@ import { SNOWBALL, SNOWBALL_KINDS, levelFor } from '@snowbattle/shared';
 import { useEffect, useRef, useState } from 'react';
 import { CharacterPicker } from './CharacterPicker';
 import { Icon, type IconName } from './Icon';
+import { Lobby } from './Lobby';
 import { Invite, LogIn, NewRoom, PasswordForm, Players, PublicRooms, Spinner } from './RoomMenu';
 import { MatchResult, Scoreboard } from './Scoreboard';
 import { INITIAL_STATUS, startGame, type Game } from './game/game';
@@ -25,16 +26,19 @@ export function App() {
 
   // The game draws and updates itself. React only shows the status on top.
   useEffect(() => {
-    game.current = startGame(container.current!, (change) =>
-      setStatus((previous) => ({ ...previous, ...change })),
-    );
-    return () => game.current!.stop();
+    game.current = startGame(container.current!, (change) => {
+      setStatus((previous) => ({ ...previous, ...change }));
+      // The match needs the mouse, so it starts without the character picker.
+      if ('lobby' in change && !change.lobby) setDressing(false);
+    });
+    return game.current.stop;
   }, []);
 
   const { connected, full, locked, online, latency, playing } = status;
-  const { carried, reloading, hits, upgradeHits, burning, knockouts, backIn, match, mode, playerId } = status;
-  const self = match.scores.find(({ id }) => id === playerId);
-  const others = connected ? match.scores.filter((score) => score !== self) : [];
+  const { carried, reloading, hits, upgradeHits, burning, knockouts, backIn, match, mode, playerId, lobby } = status;
+  const inMatch = connected && !lobby;
+  const players = connected ? (lobby?.players ?? match.scores) : [];
+  const self = players.find(({ id }) => id === playerId);
   const characterButton = (
     <button type="button" className="light" aria-label="Change your character" onClick={() => setDressing(true)}>
       <Icon name="coat" />
@@ -45,11 +49,11 @@ export function App() {
     <>
       <div className="game" ref={container} />
       {/* Before the numbers, so that they stay easy to read on top of it. */}
-      {burning && <div className="flash burning" />}
+      {inMatch && burning && <div className="flash burning" />}
       {room && (
         <div className="hud">
-          {connected && <Players count={online} />}
-          {connected && latency !== null && <span>{latency} ms</span>}
+          {inMatch && <Players count={online} />}
+          {inMatch && latency !== null && <span>{latency} ms</span>}
           {playing && !connected && (full ? <span role="status">Room full</span> : <Spinner />)}
         </div>
       )}
@@ -61,7 +65,7 @@ export function App() {
           Exit
         </div>
       )}
-      {connected && (
+      {inMatch && (
         <div className="fight">
           <Meter
             icon={SNOWBALL_KINDS[mode === 'gun' ? levelFor(upgradeHits) : 0]!.id}
@@ -83,10 +87,10 @@ export function App() {
           {mode === 'gun' && <Upgrades hits={upgradeHits} />}
         </div>
       )}
-      {connected && !match.over && <Scoreboard match={match} playerId={playerId} />}
-      {playing && connected && match.over && <MatchResult match={match} playerId={playerId} />}
+      {inMatch && !match.over && <Scoreboard match={match} playerId={playerId} />}
+      {playing && inMatch && match.over && <MatchResult match={match} playerId={playerId} />}
       {/* The key makes the flash start again at every hit. */}
-      {hits > 0 && <div className="flash" key={hits} />}
+      {inMatch && hits > 0 && <div className="flash" key={hits} />}
       {playing && !match.over && backIn > 0 && (
         <div className="overlay" role="status">
           <h1>Knocked out!</h1>
@@ -127,7 +131,18 @@ export function App() {
           <PasswordForm room={room} wrong={locked === 'wrong'} />
         </div>
       )}
-      {room && !playing && !locked && (
+      {room && lobby && (
+        <Lobby
+          room={room}
+          mode={mode}
+          lobby={lobby}
+          playerId={playerId}
+          onStart={(seconds) => game.current!.startMatch(seconds)}
+        >
+          {characterButton}
+        </Lobby>
+      )}
+      {room && !lobby && !playing && !locked && (
         <div className="overlay">
           <h1>Snowbattle</h1>
           {/* A tap or click anywhere starts the game. The button is for seeing that, and for keyboards. */}
@@ -171,8 +186,8 @@ export function App() {
       {dressing && (
         <div className="overlay blocking dressing">
           <CharacterPicker
-            character={(connected && self?.character) || savedCharacter()}
-            takenCoats={others.map(({ character }) => character?.coat)}
+            character={self?.character ?? savedCharacter()}
+            takenCoats={players.filter((player) => player !== self).map(({ character }) => character.coat)}
             onDone={(character) => {
               saveCharacter(character);
               game.current!.sendCharacter();

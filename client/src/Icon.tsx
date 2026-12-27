@@ -24,6 +24,9 @@ const ICONS = {
   heart: '<path d="M12 20S4 15 4 9a4 4 0 0 1 8-1.5A4 4 0 0 1 20 9c0 6-8 11-8 11z"/>',
   knockout:
     '<path d="M12 3l2.7 5.9 6.3.7-4.7 4.3 1.3 6.3L12 17l-5.6 3.2 1.3-6.3L3 9.6l6.3-.7z" fill="currentColor"/>',
+  timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 2M9.5 2.5h5"/>',
+  hourglass: '<path d="M6 3h12M6 21h12M7 3c0 5 4 6 5 9 1-3 5-4 5-9M7 21c0-5 4-6 5-9 1 3 5 4 5 9"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
   turn: '<rect x="3" y="3" width="10" height="16" rx="2"/><path d="M16 6c3.5 1 5 4 4 8M17 12l3 3 2.5-3.5"/>',
   coat: '<path d="M8 3L3 7l2 5 2-1v10h10V11l2 1 2-5-5-4c-1 2-7 2-8 0zM12 5v16"/>',
   scarf: '<path d="M4 6c5 3 11 3 16 0v4c-5 3-11 3-16 0zM13 12v9h4v-9.5"/>',

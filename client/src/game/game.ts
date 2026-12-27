@@ -12,9 +12,10 @@ import {
 } from '@snowbattle/shared';
 import * as THREE from 'three';
 import { connect } from '../net/connection';
-import { forgetPassword, playerName, room, savedCharacter, savedPassword } from '../net/room';
+import { forgetPassword, playerKey, playerName, room, savedCharacter, savedPassword } from '../net/room';
 import { BattleSounds } from './battle-sounds';
 import { startControls } from './controls';
+import { Lineup } from './lineup';
 import { LocalPlayer } from './local-player';
 import { buildMap } from './maps';
 import { OtherPlayers } from './other-players';
@@ -24,6 +25,8 @@ import { createSpeaker } from './speaker';
 import { isTouchDevice } from './touch';
 
 const PING_EVERY_MS = 2000;
+/** Rarely, because nothing happens there and messages are limited. See `SILENT_MS` in the server. */
+const LOBBY_PING_EVERY_MS = 15_000;
 /** Longest time one frame may cover, so returning to the tab does not lurch. */
 const MAX_FRAME_SECONDS = 0.1;
 const FIELD_OF_VIEW = 75;
@@ -57,8 +60,15 @@ export interface GameStatus {
   /** Until the server says which one it is, the one in the link. */
   mode: Mode;
   match: ServerEvents['match'];
+  /** Missing during a match. */
+  lobby?: LobbyStatus;
   /** For the main page, once the server has sent them. */
   rooms?: PublicRoom[];
+}
+
+export interface LobbyStatus extends Omit<ServerEvents['lobby'], 'startsIn'> {
+  /** When the timer starts the match, on the clock of `performance.now()`. */
+  startsAt?: number;
 }
 
 export const INITIAL_STATUS: GameStatus = {
@@ -82,14 +92,14 @@ export const INITIAL_STATUS: GameStatus = {
 export interface Game {
   /** Tells the room that the saved character changed. */
   sendCharacter(): void;
+  /** Only works for the manager. `null` stops the timer. */
+  startMatch(seconds: number | null): void;
   /** Stops the game and cleans up. */
   stop(): void;
 }
 
-/** What exists while connected to a running game. */
+/** What exists during a match. */
 interface Session {
-  map: GameMap;
-  scenery: THREE.Object3D;
   others: OtherPlayers;
   snowballs: Snowballs;
   sounds: BattleSounds;
@@ -121,15 +131,26 @@ export function startGame(
   const controls = startControls(renderer.domElement, (playing) => onStatus({ playing }));
   const resizeObserver = fitToContainer(container, renderer, camera);
 
+  /** The map of the room, which is there before, during and after a match. */
+  let place: { map: GameMap; scenery: THREE.Object3D; lineup: Lineup } | undefined;
   let session: Session | undefined;
+  let pingedAt = 0;
   /** Steps the server has not been told about yet. */
   let unsent: InputStep[] = [];
   /** The fight as last told to `onStatus`, which only wants changes. */
   let shownFight = '';
 
+  const leavePlace = () => {
+    endSession();
+    controls.pause();
+    if (!place) return;
+    dispose(place.scenery);
+    place.lineup.stop();
+    place = undefined;
+  };
+
   const endSession = () => {
     if (!session) return;
-    dispose(session.scenery);
     dispose(session.others.group);
     dispose(session.snowballs.group);
     session = undefined;
@@ -148,26 +169,44 @@ export function startGame(
   const receive = (message: ServerMessage) => {
     switch (message.event) {
       case 'welcome': {
-        endSession();
+        leavePlace();
         const map = findMap(message.data.mapId);
         if (!map) throw new Error(`The server is playing an unknown map: ${message.data.mapId}`);
-        session = {
-          map,
-          scenery: buildMap(map),
-          others: new OtherPlayers(),
-          snowballs: new Snowballs(map),
-          sounds: new BattleSounds(map, speaker.play),
-          out: false,
-        };
-        connection.send({ event: 'name', data: { name: playerName } });
+        place = { map, scenery: buildMap(map), lineup: new Lineup(map, container, message.data.playerId) };
+        connection.send({ event: 'name', data: { name: playerName, key: playerKey } });
         sendCharacter();
         onStatus({ connected: true, full: false, playerId: message.data.playerId, mode: message.data.mode });
-        controls.yaw = message.data.yaw;
-        controls.pitch = 0;
         winter.cover(map);
-        winter.scene.add(session.scenery, session.others.group, session.snowballs.group);
+        winter.scene.add(place.scenery, place.lineup.group);
         break;
       }
+      case 'lobby': {
+        if (!place) break;
+        endSession();
+        controls.pause();
+        place.lineup.show(message.data);
+        const { startsIn, ...lobby } = message.data;
+        onStatus({ lobby: { ...lobby, startsAt: startsIn === null ? undefined : performance.now() + startsIn } });
+        break;
+      }
+      case 'start':
+        if (!place) break;
+        place.lineup.hide();
+        session = {
+          others: new OtherPlayers(),
+          snowballs: new Snowballs(place.map),
+          sounds: new BattleSounds(place.map, speaker.play),
+          out: false,
+        };
+        winter.scene.add(session.others.group, session.snowballs.group);
+        controls.yaw = message.data.yaw;
+        controls.pitch = 0;
+        controls.start();
+        // Calls back whoever looked away while waiting.
+        speaker.play('respawn');
+        ping();
+        onStatus({ lobby: undefined, match: INITIAL_STATUS.match });
+        break;
       case 'locked': {
         const password = savedPassword();
         if (message.data.wrong) {
@@ -194,12 +233,12 @@ export function startGame(
         onStatus({ match: message.data });
         break;
       case 'pong':
-        onStatus({ latency: Math.round(performance.now() - message.data.sentAt) });
+        onStatus({ latency: Math.round(performance.now() - pingedAt) });
         break;
       case 'snapshot':
-        if (!session) break;
+        if (!session || !place) break;
         if (session.player) session.player.correct(message.data);
-        else session.player = new LocalPlayer(session.map, message.data);
+        else session.player = new LocalPlayer(place.map, message.data);
         session.others.receive(message.data, performance.now());
         session.snowballs.receive(message.data);
         session.sounds.receive(message.data);
@@ -215,18 +254,25 @@ export function startGame(
   };
 
   /** Only in a room. The main page doesn't show the answer, and each ping would wake the lobby. */
-  const ping = () => room && connection.send({ event: 'ping', data: { sentAt: performance.now() } });
+  const ping = () => {
+    if (!room) return;
+    pingedAt = performance.now();
+    connection.send({ event: 'ping', data: {} });
+  };
   const sendCharacter = () =>
     room && connection.send({ event: 'character', data: { character: savedCharacter() } });
   const connection = connect(room, {
     onOpen: ping,
     onMessage: receive,
     onClose() {
-      endSession();
-      onStatus({ connected: false, online: 0, latency: null, rooms: undefined });
+      leavePlace();
+      onStatus({ connected: false, online: 0, latency: null, lobby: undefined, rooms: undefined });
     },
   });
-  const pingTimer = window.setInterval(ping, PING_EVERY_MS);
+  const pingTimer = window.setInterval(() => {
+    // A little less, because timers are not exact.
+    if (session || performance.now() - pingedAt > LOBBY_PING_EVERY_MS - PING_EVERY_MS / 2) ping();
+  }, PING_EVERY_MS);
 
   if (!room) {
     const map = findMap(ROOM.mapIds[0])!;
@@ -260,24 +306,29 @@ export function startGame(
       session.snowballs.update(session.others.serverTime(now), seconds);
     }
     camera.rotation.set(controls.pitch, controls.yaw, 0);
-    winter.update(seconds, camera.position);
+    const view = place && !session ? place.lineup.update(now, camera.aspect) : camera;
+    winter.update(seconds, view.getWorldPosition(new THREE.Vector3()));
     keepSmooth?.(seconds);
-    renderer.render(winter.scene, camera);
+    renderer.render(winter.scene, view);
   });
 
   const stop = () => {
     renderer.setAnimationLoop(null);
     window.clearInterval(pingTimer);
     connection.close();
+    leavePlace();
     controls.stop();
     speaker.stop();
     resizeObserver.disconnect();
-    endSession();
     dispose(winter.scene);
     renderer.dispose();
     renderer.domElement.remove();
   };
-  return { sendCharacter, stop };
+  return {
+    sendCharacter,
+    startMatch: (seconds) => connection.send({ event: 'start', data: { seconds } }),
+    stop,
+  };
 }
 
 /** Returns a function to call every frame. It never goes below one pixel per CSS pixel. */

@@ -86,6 +86,7 @@ kbd {
 .scoreboard,
 .flash,
 .overlay,
+.lobby,
 .crosshair {
   position: fixed;
   pointer-events: none;
@@ -503,6 +504,130 @@ kbd {
   cursor: not-allowed;
 }
 
+/* The players stand in the middle, so everything else is at the top and the bottom. */
+.lobby {
+  inset: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right))
+    max(16px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.lobby .room-menu {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.lobby .room-menu .row,
+.lobby .room-menu > * {
+  margin: 0;
+}
+
+.lobby .room-menu input {
+  width: 300px;
+}
+
+/* Readable in front of trees and walls. */
+.lobby .facts {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background: rgb(255 255 255 / 80%);
+}
+
+.lobby .start {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+}
+
+.lobby .start .room-menu {
+  gap: 8px;
+}
+
+.lobby .room-menu .play {
+  padding: 0 28px 0 22px;
+  border: 0;
+  background: #d9483b;
+  font-size: 22px;
+  min-height: 52px;
+}
+
+.lobby .room-menu .light {
+  min-height: 52px;
+  padding: 0 12px;
+}
+
+/* Above the timers, but next to the button that stops one. */
+@media (max-width: 480px) {
+  .lobby .room-menu .play:not(:nth-last-child(2)) {
+    flex-basis: 100%;
+  }
+}
+
+.countdown {
+  margin: 0;
+  font-size: 64px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-shadow: 0 0 8px #fff, 0 0 8px #fff;
+}
+
+.waiting {
+  display: flex;
+  gap: 8px;
+  padding: 10px 20px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 80%);
+  font-size: 22px;
+  animation: busy 1.2s ease-in-out infinite alternate;
+}
+
+.name-tags {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  pointer-events: none;
+}
+
+.name-tags li {
+  position: absolute;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgb(255 255 255 / 75%);
+  font-size: 14px;
+  font-weight: 600;
+  translate: -50% -100%;
+}
+
+.name-tags .you {
+  background: #14344a;
+  color: #fff;
+}
+
+.name-tags .icon {
+  color: #edb21f;
+  fill: currentColor;
+}
+
+.name-tags .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .crosshair {
   top: 50%;
   left: 50%;
@@ -605,6 +730,11 @@ kbd {
 }
 
 @media (pointer: coarse) {
+  /* The share button is enough where there is little room. */
+  .lobby .room-menu input {
+    display: none;
+  }
+
   .hud {
     text-shadow: 0 0 4px #fff, 0 0 4px #fff;
   }

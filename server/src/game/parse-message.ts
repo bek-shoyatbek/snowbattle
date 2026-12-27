@@ -1,14 +1,18 @@
-import { MAX_STEPS_PER_MESSAGE, ROOM, cleanName, readCharacter, type ClientEvents, type InputStep } from '@snowbattle/shared';
+import {
+  MAX_KEY_LENGTH,
+  MAX_START_SECONDS,
+  MAX_STEPS_PER_MESSAGE,
+  ROOM,
+  cleanName,
+  readCharacter,
+  type ClientEvents,
+  type InputStep,
+} from '@snowbattle/shared';
 
 /*
  * Clients can send anything, so each message body is checked here before the
  * game uses it. These functions return undefined when the body is not valid.
  */
-
-export function parsePing(body: unknown): ClientEvents['ping'] | undefined {
-  if (!isRecord(body) || !Number.isFinite(body.sentAt)) return undefined;
-  return { sentAt: body.sentAt as number };
-}
 
 export function parseJoin(body: unknown): ClientEvents['join'] | undefined {
   if (!isRecord(body) || typeof body.password !== 'string') return undefined;
@@ -20,8 +24,18 @@ export function parseJoin(body: unknown): ClientEvents['join'] | undefined {
 export function parseName(body: unknown): ClientEvents['name'] | undefined {
   // The client cleans names too, so a much longer one is not from there.
   if (!isRecord(body) || typeof body.name !== 'string' || body.name.length > 100) return undefined;
+  const { key } = body;
+  if (typeof key !== 'string' || key.length === 0 || key.length > MAX_KEY_LENGTH) return undefined;
   const name = cleanName(body.name);
-  return name ? { name } : undefined;
+  return name ? { name, key } : undefined;
+}
+
+export function parseStart(body: unknown): ClientEvents['start'] | undefined {
+  if (!isRecord(body)) return undefined;
+  const { seconds } = body;
+  if (seconds === null) return { seconds };
+  if (typeof seconds !== 'number' || !Number.isInteger(seconds)) return undefined;
+  return seconds >= 0 && seconds <= MAX_START_SECONDS ? { seconds } : undefined;
 }
 
 export function parseCharacter(body: unknown): ClientEvents['character'] | undefined {

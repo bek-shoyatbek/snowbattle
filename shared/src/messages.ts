@@ -11,17 +11,30 @@ import type { Snowball } from './snowball.js';
 
 /** Messages the client sends to the server. */
 export interface ClientEvents {
-  /** Measures latency. The server echoes `sentAt` back in a `pong`. */
-  ping: { sentAt: number };
+  /**
+   * Measures latency, and shows that the player is still there. It is always the same
+   * text, so that Cloudflare can answer it without waking the room.
+   */
+  ping: Record<string, never>;
   /** Answers `locked`. Each connection gets one try. */
   join: { password: string };
   /** Sent after `welcome`. Until then, and without one, the player is called "Player 1" or so. */
-  name: { name: string };
+  name: {
+    name: string;
+    /** A secret of this browser, by which the room knows its creator again. */
+    key: string;
+  };
   /** Sent after `welcome`, and when the player changes how they look. */
   character: { character: Character };
+  /** Only from the manager, before a match. Starts it in this many seconds, or `null` stops the timer. */
+  start: { seconds: number | null };
   /** What the player did, one entry per movement step, oldest first. */
   input: { steps: InputStep[] };
 }
+
+/** Longest timer the server accepts. */
+export const MAX_START_SECONDS = 60;
+export const MAX_KEY_LENGTH = 64;
 
 /** Most steps the server accepts in one `input` message. */
 export const MAX_STEPS_PER_MESSAGE = 30;
@@ -39,8 +52,19 @@ export interface InputStep extends MoveInput {
 
 /** Messages the server sends to the client. */
 export interface ServerEvents {
-  /** Sent once, when the player is in the game. `yaw` is where to look first. */
-  welcome: { playerId: string; mapId: string; mode: Mode; yaw: number };
+  /** Sent once, when the player is in the room. Then comes `lobby` or, during a match, `start`. */
+  welcome: { playerId: string; mapId: string; mode: Mode };
+  /** Sent to everyone before a match, whenever any of it changes, and again after the match. */
+  lobby: {
+    /** Who can start the match. */
+    managerId: string;
+    /** Milliseconds until the match starts by itself, or `null` without a timer. */
+    startsIn: number | null;
+    /** Everyone in the room, in the order they came. */
+    players: RoomPlayer[];
+  };
+  /** The match starts, or the player joins a running one. `yaw` is where to look first. */
+  start: { yaw: number };
   /** Public rooms, for the main page. Sent to connections without a room, at once and at every change. */
   rooms: { rooms: PublicRoom[] };
   /** Sent instead of `welcome` when the room needs a password, and again when that was `wrong`. */
@@ -50,7 +74,7 @@ export interface ServerEvents {
   /** Sent to everyone in the same game when one of them connects or disconnects. */
   online: { count: number };
   /** Answers a `ping`. */
-  pong: { sentAt: number };
+  pong: Record<string, never>;
   /** Where everyone is, sent many times a second. */
   snapshot: {
     /** Server clock in milliseconds. */
@@ -82,7 +106,7 @@ export interface ServerEvents {
   };
   /** Sent to everyone whenever any of it changes. */
   match: {
-    /** Whole seconds until the match ends or, when it is over, until the next one. */
+    /** Whole seconds until the match ends or, when it is over, until everyone is back in the lobby. */
     secondsLeft: number;
     over: boolean;
     /** Everyone in the game, best first. */
@@ -90,16 +114,19 @@ export interface ServerEvents {
   };
 }
 
+export interface RoomPlayer {
+  id: string;
+  name: string;
+  /** Nobody else in the room has the same coat, so it may not be the one they asked for. */
+  character: Character;
+}
+
 /** Where a snowball landed, and which of `SNOWBALL_KINDS` it was. */
 export interface Splat extends Vec3 {
   level: number;
 }
 
-export interface Score {
-  id: string;
-  name: string;
-  /** Nobody else in the game has the same coat, so it may not be the one they asked for. */
-  character: Character;
+export interface Score extends RoomPlayer {
   points: number;
   knockouts: number;
 }

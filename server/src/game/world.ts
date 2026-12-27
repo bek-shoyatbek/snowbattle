@@ -1,5 +1,4 @@
 import {
-  LOOKS,
   MATCH,
   SNOWBALL,
   SNOWBALL_KINDS,
@@ -33,9 +32,7 @@ const SILENT_AFTER_SECONDS = 0.5;
 const LOWEST_Y = -20;
 
 interface Player {
-  number: number;
-  /** Missing until the player has sent one. */
-  name?: string;
+  name: string;
   character: Character;
   move: MoveState;
   yaw: number;
@@ -70,16 +67,18 @@ interface ThrownSnowball extends Snowball {
   level: number;
 }
 
-/** One running game: the players on a map, where they are, and their snowballs. */
+/** One match: the players on a map, where they are, and their snowballs. */
 export class World {
   private readonly players = new Map<string, Player>();
   private snowballs: ThrownSnowball[] = [];
   /** Where snowballs landed during the last `advance`. */
   private splats: Splat[] = [];
   private nextSpawn = 0;
-  /** Seconds until the match ends or, when it is over, until the next one. */
+  /** Seconds until the match ends or, when it is over, until the break ends. */
   private matchLeft: number = MATCH.seconds;
   private matchOver = false;
+  /** True once the break after the match is over too. */
+  ended = false;
 
   constructor(
     readonly map: GameMap,
@@ -89,13 +88,11 @@ export class World {
   }
 
   /** Puts a new player on a spawn and returns which way they face. */
-  addPlayer(id: string): { yaw: number } {
-    if (this.players.size === 0) this.startMatch();
+  addPlayer(id: string, name: string, character: Character): { yaw: number } {
     const spawn = this.takeSpawn();
-    const number = this.freeNumber();
     this.players.set(id, {
-      number,
-      character: { coat: this.freeCoat(id, number - 1), hatColor: 0, hat: 0, skin: 0 },
+      name,
+      character,
       ...spawn,
       pitch: 0,
       waiting: [],
@@ -183,17 +180,16 @@ export class World {
     if (player) player.name = name;
   }
 
-  /** Changes how a player looks. When someone else wears the coat, they get another one. */
   dress(id: string, character: Character): void {
     const player = this.players.get(id);
-    if (player) player.character = { ...character, coat: this.freeCoat(id, character.coat) };
+    if (player) player.character = character;
   }
 
   match(): ServerEvents['match'] {
     const scores = [...this.players]
-      .map(([id, { number, name, character, points, knockouts }]) => ({
+      .map(([id, { name, character, points, knockouts }]) => ({
         id,
-        name: name ?? `Player ${number}`,
+        name,
         character,
         points,
         knockouts,
@@ -206,37 +202,11 @@ export class World {
     this.matchLeft -= seconds;
     if (this.matchLeft > 0) return;
     if (this.matchOver) {
-      this.startMatch();
+      this.ended = true;
     } else {
       this.matchOver = true;
       this.matchLeft = MATCH.breakSeconds;
     }
-  }
-
-  /** Everyone stays where they are. Nobody is still knocked out after the break. */
-  private startMatch(): void {
-    this.matchOver = false;
-    this.matchLeft = MATCH.seconds;
-    for (const player of this.players.values()) {
-      Object.assign(player, freshFighter(), { upgradeHits: 0, points: 0, knockouts: 0 });
-    }
-  }
-
-  /** The lowest player number that nobody has. */
-  private freeNumber(): number {
-    const taken = new Set([...this.players.values()].map(({ number }) => number));
-    let number = 1;
-    while (taken.has(number)) number++;
-    return number;
-  }
-
-  /** The coat `wish`, or the next one that nobody else wears. */
-  private freeCoat(id: string, wish: number): number {
-    const taken = new Set(
-      [...this.players].filter(([otherId]) => otherId !== id).map(([, { character }]) => character.coat),
-    );
-    const coats = LOOKS.coat.map((_, i) => (wish + i) % LOOKS.coat.length);
-    return coats.find((coat) => !taken.has(coat)) ?? wish;
   }
 
   private useSteps(id: string, player: Player): void {

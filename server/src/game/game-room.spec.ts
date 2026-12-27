@@ -1,4 +1,4 @@
-import { ROOM, WS_PATH, roomCode, roomQuery, type Mode, type ServerMessage } from '@snowbattle/shared';
+import { LOOKS, ROOM, WS_PATH, roomCode, roomQuery, type Mode, type ServerMessage } from '@snowbattle/shared';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { unstable_startWorker } from 'wrangler';
 import { WebSocket } from 'ws';
@@ -21,6 +21,11 @@ class TestPlayer {
     this.socket.send(typeof message === 'string' ? message : JSON.stringify(message));
   }
 
+  /** Only works for the manager. */
+  start(seconds: number | null = 0): void {
+    this.send({ event: 'start', data: { seconds } });
+  }
+
   async waitFor(message: unknown): Promise<void> {
     // Longer than the default second, because the first answer on a busy computer is slow.
     await expect.poll(() => this.received, { timeout: 4000 }).toContainEqual(message);
@@ -34,6 +39,9 @@ describe('rooms', () => {
   let code: string;
   let otherCode: string;
   let url: string;
+  const named = (name: string) => expect.objectContaining({ name });
+  const lobby = (data: object) => ({ event: 'lobby', data: expect.objectContaining(data) });
+  const started = { event: 'start', data: { yaw: expect.any(Number) } };
   const newCode = () => roomCode(crypto.getRandomValues(new Uint8Array(8)));
   const roomUrl = (code: string, mapId = 'forest', locked = false, isPublic = false, mode: Mode = 'simple') =>
     `${server}?${roomQuery({ code, mapId, mode, locked, isPublic })}`;
@@ -62,7 +70,7 @@ describe('rooms', () => {
     const player = new TestPlayer(url);
     await player.waitFor({
       event: 'welcome',
-      data: { playerId: expect.any(String), mapId: 'forest', mode: 'simple', yaw: expect.any(Number) },
+      data: { playerId: expect.any(String), mapId: 'forest', mode: 'simple' },
     });
   });
 
@@ -108,9 +116,12 @@ describe('rooms', () => {
     const friend = new TestPlayer(url);
     await player.waitFor({ event: 'online', data: { count: 2 } });
 
-    player.send({ event: 'name', data: { name: ' Snow\n Fox ' } });
-    friend.send({ event: 'name', data: { name: ' \u200B ' } });
-    friend.send({ event: 'name', data: { name: 7 } });
+    player.send({ event: 'name', data: { name: ' Snow\n Fox ', key: 'a' } });
+    friend.send({ event: 'name', data: { name: ' \u200B ', key: 'b' } });
+    friend.send({ event: 'name', data: { name: 7, key: 'b' } });
+    await friend.waitFor(lobby({ players: [named('Snow Fox'), named('Player 2')] }));
+
+    player.start();
     await friend.waitFor({
       event: 'match',
       data: expect.objectContaining({
@@ -122,25 +133,28 @@ describe('rooms', () => {
     });
   });
 
-  it('shows everyone how players choose to look', async () => {
-    const player = new TestPlayer(url);
-    await player.waitFor({ event: 'online', data: { count: 1 } });
-    const friend = new TestPlayer(url);
-    await player.waitFor({ event: 'online', data: { count: 2 } });
+  it('shows everyone how players choose to look, but never two in the same coat', async () => {
+    const wish = { coat: 5, hatColor: 1, hat: 2, skin: 4 };
+    const looking = (...characters: object[]) => characters.map((character) => expect.objectContaining({ character }));
+    const players: TestPlayer[] = [];
+    for (let i = 0; i < ROOM.maxPlayers; i++) {
+      const player = new TestPlayer(url);
+      await player.waitFor({ event: 'online', data: { count: i + 1 } });
+      player.send({ event: 'character', data: { character: wish } });
+      player.send({ event: 'character', data: { character: { ...wish, coat: 99 } } });
+      players.push(player);
+    }
+    const [first] = players as [TestPlayer];
+    // Full rooms use every coat, starting with the wish.
+    const everyone = looking(...players.map((_, i) => ({ ...wish, coat: (wish.coat + i) % LOOKS.coat.length })));
+    await first.waitFor(lobby({ players: everyone }));
 
-    const character = { coat: 3, hatColor: 1, hat: 2, skin: 4 };
-    player.send({ event: 'character', data: { character } });
-    player.send({ event: 'character', data: { character: { ...character, coat: 99 } } });
-    friend.send({ event: 'character', data: { character } });
-    await friend.waitFor({
-      event: 'match',
-      data: expect.objectContaining({
-        scores: [
-          expect.objectContaining({ character }),
-          expect.objectContaining({ character: { ...character, coat: 4 } }),
-        ],
-      }),
-    });
+    first.start();
+    await first.waitFor({ event: 'match', data: expect.objectContaining({ scores: everyone }) });
+    // Their own coat is not in the way.
+    first.send({ event: 'character', data: { character: { ...wish, hat: 0 } } });
+    const changed = [...looking({ ...wish, hat: 0 }), ...everyone.slice(1)];
+    await first.waitFor({ event: 'match', data: expect.objectContaining({ scores: changed }) });
   });
 
   it('tells everyone how many players are online', async () => {
@@ -165,6 +179,8 @@ describe('rooms', () => {
         scores: list.map((name) => expect.objectContaining({ name, points: 0 })),
       }),
     });
+    await first.waitFor(lobby({ players: [named('Player 1')] }));
+    first.start();
     await first.waitFor(names('Player 1'));
     const second = new TestPlayer(url);
     await first.waitFor(names('Player 1', 'Player 2'));
@@ -180,11 +196,14 @@ describe('rooms', () => {
     await friend.waitFor({ event: 'welcome', data: expect.objectContaining({ mapId: 'house' }) });
     for (const player of [host, friend]) {
       await player.waitFor({ event: 'online', data: { count: 2 } });
+      host.start();
       await player.waitFor({
         event: 'snapshot',
         data: expect.objectContaining({ others: [expect.anything()] }),
       });
     }
+    expect(outsider.received).not.toContainEqual(started);
+    outsider.start();
     await outsider.waitFor({ event: 'snapshot', data: expect.objectContaining({ others: [] }) });
     expect(outsider.received).not.toContainEqual({ event: 'online', data: { count: 2 } });
   });
@@ -235,25 +254,102 @@ describe('rooms', () => {
     await new TestPlayer(url).waitFor({ event: 'online', data: { count: ROOM.maxPlayers } });
   });
 
+  it('turns a player away when the room fills up while they type the password', async () => {
+    const players = Array.from({ length: ROOM.maxPlayers + 1 }, () => new TestPlayer(roomUrl(otherCode, 'forest', true)));
+    for (const player of players) await player.waitFor({ event: 'locked', data: { wrong: false } });
+    for (const player of players) player.send({ event: 'join', data: { password: 'snow' } });
+    const closed = () => players.filter(({ socket }) => socket.readyState === WebSocket.CLOSED);
+    await expect.poll(() => closed().length).toBe(1);
+    expect(closed()[0]!.received).toContainEqual({ event: 'full', data: {} });
+  });
+
+  /** Waits for the lobby with this many players, and returns who can start. */
+  const managerSeenBy = async (player: TestPlayer, count: number) => {
+    const last = () => {
+      const message = player.received.findLast(({ event }) => event === 'lobby');
+      return message?.event === 'lobby' ? message.data : undefined;
+    };
+    await expect.poll(() => last()?.players.length).toBe(count);
+    const { players, managerId } = last()!;
+    return players.find(({ id }) => id === managerId)!.name;
+  };
+  const enter = async (name: string, key = name) => {
+    const player = new TestPlayer(url);
+    await player.waitFor({ event: 'welcome', data: expect.anything() });
+    player.send({ event: 'name', data: { name, key } });
+    await player.waitFor(lobby({ players: expect.arrayContaining([named(name)]) }));
+    return player;
+  };
+
+  it('only lets the manager start, and lets late players into the match', async () => {
+    const host = await enter('Host');
+    const guest = await enter('Guest');
+    expect(await managerSeenBy(guest, 2)).toBe('Host');
+    guest.start();
+    guest.send({ event: 'ping', data: {} });
+    await guest.waitFor({ event: 'pong', data: {} });
+    expect(host.received).not.toContainEqual(started);
+
+    host.start();
+    await host.waitFor(started);
+    await guest.waitFor(started);
+    const late = new TestPlayer(url);
+    await late.waitFor(started);
+    expect(late.received.map(({ event }) => event)).not.toContain('lobby');
+  });
+
+  it('starts by itself when the timer runs out, unless the manager stops it', async () => {
+    const host = await enter('Host');
+    const guest = await enter('Guest');
+    host.start(1);
+    await guest.waitFor(lobby({ startsIn: expect.any(Number) }));
+    host.start(null);
+    await expect.poll(() => guest.received.at(-1)).toEqual(lobby({ startsIn: null }));
+    await new Promise((resolve) => setTimeout(resolve, 1300));
+    expect(guest.received).not.toContainEqual(started);
+
+    host.start(1);
+    await expect.poll(() => guest.received, { timeout: 3000 }).toContainEqual(started);
+  });
+
+  it('passes the manager role on, and gives it back to the creator', async () => {
+    const host = await enter('Host');
+    const guest = await enter('Guest');
+    const third = await enter('Third');
+    host.socket.close();
+    expect(await managerSeenBy(third, 2)).toBe('Guest');
+    const back = await enter('Host');
+    expect(await managerSeenBy(back, 3)).toBe('Host');
+
+    // The room also knows its creator after everyone has left, such as to send the link on a phone.
+    for (const player of [guest, third, back]) player.socket.close();
+    await expect.poll(() => back.socket.readyState).toBe(WebSocket.CLOSED);
+    const early = await enter('Guest');
+    expect(await managerSeenBy(early, 1)).toBe('Guest');
+    await enter('Host');
+    expect(await managerSeenBy(early, 2)).toBe('Host');
+  });
+
   it('answers a ping and ignores invalid messages', async () => {
     const player = new TestPlayer(url);
     await player.waitFor({ event: 'online', data: { count: 1 } });
     player.received.length = 0;
 
     player.send('not json');
-    player.send({ event: 'ping', data: { sentAt: 'soon' } });
-    player.send({ event: 'ping' });
     player.send({ event: 'unknown', data: {} });
-    player.send({ event: 'ping', data: { sentAt: 42 } });
+    for (const seconds of [-1, 0.5, 1000, '0', undefined]) player.send({ event: 'start', data: { seconds } });
+    player.send({ event: 'ping', data: {} });
 
-    await player.waitFor({ event: 'pong', data: { sentAt: 42 } });
-    expect(player.received.filter(({ event }) => event !== 'snapshot' && event !== 'match')).toHaveLength(1);
+    await player.waitFor({ event: 'pong', data: {} });
+    expect(player.received).toEqual([{ event: 'pong', data: {} }]);
   });
 
   it('moves a player and shows it to the others', async () => {
     const runner = new TestPlayer(url);
     const watcher = new TestPlayer(url);
     await runner.waitFor({ event: 'online', data: { count: 2 } });
+    for (const player of [runner, watcher]) player.start();
+    await runner.waitFor(started);
 
     const step = { forward: 1, right: 0, jump: false, yaw: 1, pitch: 0.5, throwing: false, reload: false };
     runner.send({ event: 'input', data: { steps: [{ ...step, seq: 1, forward: 5 }] } });

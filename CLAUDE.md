@@ -4,7 +4,7 @@ Online multiplayer action game in the web browser. Think Counter-Strike, but the
 
 ## Status
 
-Players can join, look around in first person, run, jump, climb stairs, throw snowballs and knock each other out. Everyone plays against everyone for points, and the best player wins the match. All playing happens in rooms. The main page makes them and lists the public ones. Players log in with only a name. There are no teams yet, and players can walk through each other.
+Players can join, look around in first person, run, jump, climb stairs, throw snowballs and knock each other out. Everyone plays against everyone for points, and the best player wins the match. All playing happens in rooms, where players wait in a lobby until the manager starts the match. The main page makes rooms and lists the public ones. Players log in with only a name. There are no teams yet, and players can walk through each other.
 
 ## Commands
 
@@ -53,30 +53,39 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - `client/src/game/figure.ts` draws the other players as children in snowsuits. It is all code, with no model files.
 - Snowballs hit the box from `bodyAt` (`shared/src/movement.ts`), not the drawing. `figure.spec.ts` checks that the figure fills that box and never leaves it, so run it after changing the shape.
 - Players choose a coat, a hat, the colour of hat and scarf, and a skin tone, from the lists in `LOOKS` (`shared/src/character.ts`). To add one, add it there, and for a hat also in `HATS` in `figure.ts` and in `CharacterPicker.tsx`.
-- The browser remembers the choice, a random one the first time, and sends `character` after every `welcome` and change. Everyone gets it with the scores in `match`, not in every snapshot.
-- No two players in a room wear the same coat, so that they are easy to tell apart. The server gives the next free one when the coat is taken (`dress` in `world.ts`). Keep at least as many coats as a room has players.
+- The browser remembers the choice, a random one the first time, and sends `character` after every `welcome` and change. Everyone gets it with the players in `lobby` and the scores in `match`, not in every snapshot.
+- No two players in a room wear the same coat, so that they are easy to tell apart. The server gives the next free one when the coat is taken (`dress` in `game-room.ts`). Keep at least as many coats as a room has players.
 
 ## Points and matches
 
 - Points, match length and the break are numbers in `MATCH` (`shared/src/match.ts`). `world.ts` runs the match and keeps the points.
 - The server sends `match` with the time and scores only when something in it changes, so at least once a second. `client/src/Scoreboard.tsx` shows it.
-- Snowballs are harmless in the break. A new match resets points, hits and snowballs, and everyone stays where they are.
-- The match starts over when someone joins an empty game. Points are lost when a player disconnects.
+- Snowballs are harmless in the break. After it everyone is back in the lobby, and the next match gets a new `World`.
+- Points are lost when a player disconnects.
+
+## Lobby
+
+- A room is either in the lobby or in a match (`world` in `game-room.ts`). Whoever joins during a match plays at once.
+- The manager starts the match, or sets a timer from `ROOM.timers`. The server refuses `start` from anyone else.
+- The creator is the manager whenever they are in the room. While they are away it is whoever is there longest. The room knows its creator by `key` in the `name` message, a random secret in the browser's `localStorage`. Never send it to other players.
+- The server sends `lobby` only when something in it changes. Browsers count the timer down by themselves.
+- `client/src/game/lineup.ts` draws the waiting players with `createFigure`, and their names as HTML. `client/src/Lobby.tsx` has the buttons. Where they stand on a map is in `STAGES` (`client/src/game/maps/index.ts`), and a map without one uses its first spawn.
+- Screens held upright show three players next to each other, and the others on steps behind them.
+- A match starts without a click only where the browser allows it. Everyone else gets the Play button first.
 
 ## Rooms
 
-- A room is only its link, `/?room=<code>&map=<id>` (`shared/src/room.ts`). The server starts the room when the first player connects and forgets it when the last one leaves, so a link keeps working later and after a deploy.
+- A room is only its link, `/?room=<code>&map=<id>` (`shared/src/room.ts`). The server remembers a room until 24 hours after the last player leaves (`KEEP_ROOM_MS` in `game-room.ts`), with its map, mode, password and creator. After that the link still works, and the first player to come back decides them again.
 - Anyone with the link can join, unless the room has a password. The first player's link decides the map.
 - A password is optional and chosen when making the room. The link then ends in `&locked=1` but never holds the password. The server answers `locked`, and the client sends the password in `join`, one try for each connection.
-- The server stores passwords until 24 hours after the last player leaves (`KEEP_PASSWORD_MS` in `game-room.ts`), also through a deploy. After that, the first player to come back sets it again.
 - The browser tab remembers the password it entered (`client/src/net/room.ts`), so reconnecting doesn't ask again.
 - Whoever makes a room chooses private (the default) or public. A public room's link ends in `&public=1`, and it never has a password. As with the map, the first player's link decides, so a running private room can't be made public.
 - Without a room in the address, the main page lists the public rooms and makes new ones, in front of a map nobody plays on. The server's `Lobby` keeps such connections and sends them `rooms` at every change.
 - Players type a name before anything else, and the browser remembers it (`client/src/net/room.ts`). There are no accounts or passwords for players, and two can have the same name. The client sends `name` after every `welcome`, and `cleanName` in `shared` makes it safe to show on both sides.
 - Players leave with "Exit" in the menu. The exit button shown while playing, or Esc on computers, only opens that menu, so nobody leaves by accident.
 - `ROOM` has the player limit and the maps that the main page offers. Every map there needs a spawn for each player.
-- Each `GameRoom` has one `World`. When a room is full it sends `full` and disconnects, and the client keeps trying until there is a place.
-- A room drops players whose browser sends nothing for 20 to 30 seconds, so sleeping phones don't keep a place. Browsers also slow down a tab that was in the background for minutes, so it can lose its place too.
+- When a room is full it sends `full` and disconnects, and the client keeps trying until there is a place.
+- A room drops players whose browser sends nothing for 20 to 30 seconds in a match, or about 75 to 105 seconds in the lobby, so sleeping phones don't keep a place. Browsers also slow down a tab that was in the background for minutes, so it can lose its place too.
 - The screens use icons and short words, not instructions. Icons are in `client/src/Icon.tsx`. Every icon without a word next to it needs an `aria-label` around it.
 - `client/src/RoomMenu.tsx` has the buttons, the link and the password form. On phones the link goes to the share sheet, without a text, because on iPhones Copy would then take the text and drop the link.
 
@@ -111,11 +120,13 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 
 - Everything runs on Cloudflare's free Workers plan: https://snowbattle.bekdev.uz serves the built client and takes the WebSockets at `/ws`. `wrangler.jsonc` sets it up.
 - `server/src/index.ts` sends each connection to a Durable Object: `GameRoom`, one for each room code, or `Lobby`, a single one with the list of public rooms. Cloudflare starts a room near its first player.
-- `pnpm build && pnpm run deploy` puts the current files online. It restarts the rooms, so it ends every running match. Players get back into their room by themselves.
+- Every push to `main` goes online by itself in about a minute. The result shows next to the commit on GitHub as "Workers Builds: snowbattle". Only push finished work. `pnpm build && pnpm run deploy` puts the current files online by hand.
+- Both restart the rooms, so they end every running match. Players get back into their room by themselves.
 - Free Durable Objects allow 100,000 requests and 13,000 GB-s a day, until 00:00 UTC. A room uses 0.125 GB-s each second someone is in it, so all rooms together get about 28 hours a day.
 - Each player sends about 30 messages a second. How often clients send decides how long people can play, so think twice before sending more.
 - The limits are for the whole Cloudflare account, so other projects there share them.
-- A room only runs timers while someone plays, and the lobby sleeps between changes. Keep it so, because time awake counts.
+- A room only runs timers during a match. In the lobby it sleeps between changes, and so does the list of public rooms. Keep it so, because time awake counts.
+- What a sleeping room needs again is in storage (`Kept`) or kept with each socket (`Attached`). Cloudflare answers pings without waking it, if the text is exactly the same as in `game-room.ts`.
 - A round trip took about 90 ms when measured on 2026-12-27, much more than on localhost, so check how things feel on the online game too.
 
 ## Stack
@@ -135,9 +146,11 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - All playing happens in rooms that players make and share with friends, with a password if they like. There is no open game on the main page, but it lists public rooms that everyone can join.
 - Two modes: simple, and gun mode, where a player's snowballs get better as they hit more people
 - Two maps to start with: a compact forest, and a house with obstacles and several floors
+- The player who made a room is its manager, who starts the match or sets a timer. Everyone sees the players who joined lined up while they wait.
 
 ## Suggested defaults (not confirmed, change freely)
 
+- When the manager leaves, the one who is there longest takes over, and the creator gets the role back on return. Timers are 10, 30 and 60 seconds. One player can start alone, others can join a running match, and every match ends in the lobby. Public rooms work the same.
 - Three hits knock a player out for 3 seconds. Making 5 new snowballs takes 2 seconds, and starts with R or when they run out.
 - A room has up to 8 players, and whoever makes it picks the map. Rooms are private unless their maker chooses public.
 - In gun mode a rock comes after 3 hits (takes 2 hearts), fire after 6 (takes 1, then burns 2 more in 2 seconds) and a bomb after 10 (takes 2 from everyone within 3 m). A knockout costs one upgrade, and a new match starts everyone from plain snowballs.

@@ -1,75 +1,110 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
+  LOOKS,
   ROOM,
   findMap,
   readRoom,
+  type Character,
   type ClientMessage,
   type Mode,
   type Room,
+  type RoomPlayer,
   type ServerMessage,
 } from '@snowbattle/shared';
 import { LOBBY_NAME, type Env } from '../env.js';
 import { REPORT_EVERY_MS } from './lobby.js';
-import { parseCharacter, parseInput, parseJoin, parseName, parsePing } from './parse-message.js';
+import { parseCharacter, parseInput, parseJoin, parseName, parseStart } from './parse-message.js';
 import { World } from './world.js';
 
 const UPDATES_PER_SECOND = 30;
-/** Clients send something every two seconds. One this silent is gone, such as a phone that went to sleep. */
-const SILENT_MS = 20_000;
-const CHECK_EVERY_MS = 10_000;
-/** How long an empty room keeps its password. After this, the first player to return sets it again. */
-const KEEP_PASSWORD_MS = 24 * 60 * 60 * 1000;
+/**
+ * Whoever is silent for this long is gone, such as a phone that went to sleep. Clients send
+ * something every 2 seconds during a match and every 15 in the lobby. There, browsers may
+ * slow that down to once a minute while the player looks at another tab.
+ */
+const SILENT_MS = { match: 20_000, lobby: 75_000 };
+const CHECK_EVERY_MS = { match: 10_000, lobby: 30_000 };
+/** How long an empty room remembers its password and its creator. After this, the first player to return sets them again. */
+const KEEP_ROOM_MS = 24 * 60 * 60 * 1000;
 
-/** What a room with a password keeps in storage, so that it survives a restart. */
+/** What a room keeps in storage, so that it survives sleep and restarts. Decided by the first player and their link. */
 interface Kept {
+  /** Empty when anyone with the link can join. */
   password: string;
   mapId: string;
   mode: Mode;
-}
-
-/** The running game of the room. It exists while someone is in it, or longer with a password. */
-interface Game {
-  /** Set by the first player, or empty when anyone with the link can join. */
-  password: string;
-  /** Decided by the first player's link. */
   isPublic: boolean;
-  world: World;
+  /** The creator's `key`. They are the manager whenever they are here. */
+  creator?: string;
+  /** When the manager's timer starts the match. */
+  startsAt?: number;
+  /** When to forget all this. Only set while nobody is here. */
+  forgetAt?: number;
 }
 
-/** One room. Cloudflare runs one of these for each room code, near the first player. */
+/** Kept with the socket, because the room forgets everything else when it sleeps. */
+interface Player extends RoomPlayer {
+  /** The lowest from 1 that nobody else has. It is only for calling them "Player 2". */
+  number: number;
+  /** Missing until the player has sent their name. */
+  key?: string;
+  joinedAt: number;
+}
+type Attached = { player: Player } | { asked: Room };
+
+/**
+ * One room. Cloudflare runs one of these for each room code, near the first player. Before and
+ * after a match it only waits for messages, so that Cloudflare can put it to sleep, which costs nothing.
+ */
 export class GameRoom extends DurableObject<Env> {
-  private game?: Game;
-  private readonly players = new Map<WebSocket, string>();
+  private kept?: Kept;
+  /** The running match. In the lobby there is none. */
+  private world?: World;
+  /** In the order they came. */
+  private readonly players = new Map<WebSocket, Player>();
   /** Who still has to send the password, and with which link they came. */
   private readonly asked = new Map<WebSocket, Room>();
-  /** When each player last sent something. */
+  /** When each player last sent something other than a ping. */
   private readonly heard = new Map<WebSocket, number>();
-  /** The match as last sent, because only changes are sent. */
+  /** The scores as last sent, because only changes are sent. */
   private sentMatch = '';
-  /** Both only run while someone plays, because Cloudflare counts the time a room is awake. */
+  /** Only runs during a match, because it keeps the room awake. */
   private timer?: ReturnType<typeof setInterval>;
-  private checkTimer?: ReturnType<typeof setInterval>;
   private lastUpdate = 0;
   private lastReport = 0;
   /** Always the same one, because only calls through one stub arrive in order. */
   private lobby = this.env.LOBBY.getByName(LOBBY_NAME);
 
+  /** Runs for a new room, and again each time it wakes up. */
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
-    const kept = ctx.storage.kv.get<Kept>('kept');
-    if (kept) this.game = newGame(kept, false);
+    this.kept = ctx.storage.kv.get<Kept>('kept');
+    const players: [WebSocket, Player][] = [];
+    for (const socket of ctx.getWebSockets()) {
+      const attached = socket.deserializeAttachment() as Attached;
+      if ('player' in attached) players.push([socket, attached.player]);
+      else this.asked.set(socket, attached.asked);
+    }
+    players.sort(([, a], [, b]) => a.joinedAt - b.joinedAt || a.number - b.number);
+    for (const [socket, player] of players) this.players.set(socket, player);
+    const [ping, pong] = ['ping', 'pong'].map((event) => JSON.stringify({ event, data: {} }));
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(ping!, pong!));
   }
 
   override fetch(request: Request): Response {
     const room = readRoom(new URL(request.url).searchParams);
     if (!room) return new Response('Not found', { status: 404 });
     const { 0: client, 1: socket } = new WebSocketPair();
-    socket.accept();
-    socket.addEventListener('message', ({ data }) => this.receive(socket, data));
-    socket.addEventListener('close', () => this.leave(socket));
-    socket.addEventListener('error', () => this.leave(socket));
-    if (room.locked || this.game?.password) {
+    if (this.isFull()) {
+      // Not with acceptWebSocket, because then a close this early never reaches the player.
+      socket.accept();
+      turnAway(socket);
+      return new Response(null, { status: 101, webSocket: client });
+    }
+    this.ctx.acceptWebSocket(socket);
+    if (room.locked || this.kept?.password) {
       this.asked.set(socket, room);
+      attach(socket, { asked: room });
       send(socket, { event: 'locked', data: { wrong: false } });
     } else {
       this.enter(socket, room, '');
@@ -77,23 +112,11 @@ export class GameRoom extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client });
   }
 
-  /** Forgets the password of a room that stayed empty. */
-  override async alarm(): Promise<void> {
-    if (this.players.size > 0) return;
-    this.game = undefined;
-    await this.ctx.storage.deleteAll();
-  }
-
-  private receive(socket: WebSocket, raw: unknown): void {
-    if (this.players.has(socket)) this.heard.set(socket, performance.now());
+  override webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer): void {
     const message = readMessage(raw);
-    const playerId = this.players.get(socket);
+    const player = this.players.get(socket);
+    if (player) this.heard.set(socket, Date.now());
     switch (message?.event) {
-      case 'ping': {
-        const ping = parsePing(message.data);
-        if (ping) send(socket, { event: 'pong', data: ping });
-        break;
-      }
       case 'join': {
         const room = this.asked.get(socket);
         const join = parseJoin(message.data);
@@ -104,84 +127,180 @@ export class GameRoom extends DurableObject<Env> {
       }
       case 'name': {
         const named = parseName(message.data);
-        if (playerId && named) this.game?.world.rename(playerId, named.name);
+        if (player && named) this.rename(socket, player, named);
+        break;
+      }
+      case 'start': {
+        const start = parseStart(message.data);
+        if (start && !this.world && player && player === this.manager()) this.startIn(start.seconds);
         break;
       }
       case 'character': {
         const dressed = parseCharacter(message.data);
-        if (playerId && dressed) this.game?.world.dress(playerId, dressed.character);
+        if (player && dressed) this.dress(socket, player, dressed.character);
         break;
       }
       case 'input': {
         const input = parseInput(message.data);
-        if (playerId && input) this.game?.world.receive(playerId, input.steps);
+        if (player && input) this.world?.receive(player.id, input.steps);
         break;
       }
     }
   }
 
-  private enter(socket: WebSocket, room: Room, password: string): void {
-    const game = (this.game ??= newGame({ ...room, password }, room.isPublic));
-    if (game.password !== password) {
+  override webSocketClose(socket: WebSocket): void {
+    this.leave(socket);
+    // Without this, the player's side keeps waiting for the connection to end.
+    socket.close();
+  }
+
+  override webSocketError(socket: WebSocket): void {
+    this.leave(socket);
+  }
+
+  /** Forgets a room that stayed empty. In one with players it starts the match in time, and drops who is gone. */
+  override async alarm(): Promise<void> {
+    if (this.players.size === 0) {
+      // Without a time, a restart cut everyone off, and they are about to come back.
+      if (this.kept && Date.now() < (this.kept.forgetAt ?? Infinity)) return this.waitEmpty();
+      this.kept = undefined;
+      await this.ctx.storage.deleteAll();
+      return;
+    }
+    const { startsAt } = this.kept!;
+    if (!this.world && startsAt !== undefined && Date.now() >= startsAt) this.startMatch();
+    this.dropSilent();
+    if (this.players.size === 0) return;
+    if (Date.now() - this.lastReport >= REPORT_EVERY_MS) this.report();
+    this.setAlarm();
+  }
+
+  private enter(socket: WebSocket, { mapId, mode, isPublic }: Room, password: string): void {
+    if (!this.kept) this.keep({ password, mapId, mode, isPublic });
+    const kept = this.kept!;
+    if (kept.password !== password) {
       send(socket, { event: 'locked', data: { wrong: true } });
       return;
     }
-    if (this.players.size >= ROOM.maxPlayers) {
-      send(socket, { event: 'full', data: {} });
-      socket.close();
+    // It can fill up while someone types the password.
+    if (this.isFull()) {
+      turnAway(socket);
       return;
     }
 
-    const { world } = game;
-    if (this.players.size === 0) this.start(game);
-    const playerId = crypto.randomUUID();
-    this.players.set(socket, playerId);
-    this.heard.set(socket, performance.now());
-    const { yaw } = world.addPlayer(playerId);
+    const number = this.freeNumber();
+    const player: Player = {
+      id: crypto.randomUUID(),
+      number,
+      name: `Player ${number}`,
+      character: { coat: this.freeCoat(number - 1), hatColor: 0, hat: 0, skin: 0 },
+      joinedAt: Date.now(),
+    };
+    this.players.set(socket, player);
+    attach(socket, { player });
+    if (this.players.size === 1) {
+      this.keep({ ...kept, forgetAt: undefined });
+      this.setAlarm();
+    }
 
-    send(socket, { event: 'welcome', data: { playerId, mapId: world.map.id, mode: world.mode, yaw } });
+    send(socket, { event: 'welcome', data: { playerId: player.id, mapId: kept.mapId, mode: kept.mode } });
     this.broadcastOnline();
+    if (this.world) this.join(this.world, socket, player);
+    else this.broadcastLobby();
     this.report();
   }
 
   private leave(socket: WebSocket): void {
     this.asked.delete(socket);
-    const playerId = this.players.get(socket);
-    if (!playerId) return;
+    const player = this.players.get(socket);
+    if (!player) return;
     this.players.delete(socket);
     this.heard.delete(socket);
-    this.game?.world.removePlayer(playerId);
-    this.broadcastOnline();
+    this.world?.removePlayer(player.id);
     this.report();
-    if (this.players.size === 0) this.stop();
+    if (this.players.size === 0) {
+      this.endMatch();
+      this.waitEmpty();
+      return;
+    }
+    this.broadcastOnline();
+    if (!this.world) this.broadcastLobby();
   }
 
-  /** Someone came into the empty room. */
-  private start({ password, world }: Game): void {
+  private waitEmpty(): void {
+    const forgetAt = Date.now() + KEEP_ROOM_MS;
+    this.keep({ ...this.kept!, startsAt: undefined, forgetAt });
+    void this.ctx.storage.setAlarm(forgetAt);
+  }
+
+  private rename(socket: WebSocket, player: Player, { name, key }: { name: string; key: string }): void {
+    Object.assign(player, { name, key });
+    attach(socket, { player });
+    const [first] = this.players.values();
+    if (!this.kept!.creator && player === first) this.keep({ ...this.kept!, creator: key });
+    this.world?.rename(player.id, name);
+    if (!this.world) this.broadcastLobby();
+  }
+
+  /** When someone else wears the coat, the player gets another one. */
+  private dress(socket: WebSocket, player: Player, character: Character): void {
+    player.character = { ...character, coat: this.freeCoat(character.coat, player) };
+    attach(socket, { player });
+    this.world?.dress(player.id, player.character);
+    if (!this.world) this.broadcastLobby();
+  }
+
+  /**
+   * The creator, or while they are away whoever is here longest. After a dropped connection the
+   * creator can be here twice for a while, and the newest is the real one.
+   */
+  private manager(): Player {
+    const players = [...this.players.values()];
+    return players.findLast(({ key }) => key !== undefined && key === this.kept!.creator) ?? players[0]!;
+  }
+
+  private startIn(seconds: number | null): void {
+    if (seconds === 0) {
+      this.startMatch();
+    } else {
+      this.keep({ ...this.kept!, startsAt: seconds === null ? undefined : Date.now() + seconds * 1000 });
+      this.broadcastLobby();
+    }
+    this.setAlarm();
+  }
+
+  private startMatch(): void {
+    const { mapId, mode } = this.kept!;
+    this.keep({ ...this.kept!, startsAt: undefined });
+    this.world = new World(findMap(mapId)!, mode);
+    for (const [socket, player] of this.players) this.join(this.world, socket, player);
+    this.sentMatch = '';
     this.lastUpdate = performance.now();
     this.timer = setInterval(() => this.update(), 1000 / UPDATES_PER_SECOND);
-    this.checkTimer = setInterval(() => this.check(), CHECK_EVERY_MS);
-    if (!password) return;
-    this.ctx.storage.kv.put<Kept>('kept', { password, mapId: world.map.id, mode: world.mode });
-    void this.ctx.storage.deleteAlarm();
   }
 
-  /** The last player left. */
-  private stop(): void {
+  private join(world: World, socket: WebSocket, { id, name, character }: Player): void {
+    send(socket, { event: 'start', data: world.addPlayer(id, name, character) });
+  }
+
+  private endMatch(): void {
     clearInterval(this.timer);
-    clearInterval(this.checkTimer);
-    if (this.game?.password) void this.ctx.storage.setAlarm(Date.now() + KEEP_PASSWORD_MS);
-    else this.game = undefined;
+    this.world = undefined;
   }
 
   private update(): void {
-    const { world } = this.game!;
+    const world = this.world!;
     const now = performance.now();
     world.advance((now - this.lastUpdate) / 1000);
     this.lastUpdate = now;
+    if (world.ended) {
+      this.endMatch();
+      this.broadcastLobby();
+      return;
+    }
 
-    for (const [socket, playerId] of this.players) {
-      const data = world.snapshotFor(playerId, now);
+    for (const [socket, { id }] of this.players) {
+      const data = world.snapshotFor(id, now);
       if (data) send(socket, { event: 'snapshot', data });
     }
 
@@ -189,46 +308,94 @@ export class GameRoom extends DurableObject<Env> {
     const text = JSON.stringify(match);
     if (text === this.sentMatch) return;
     this.sentMatch = text;
-    for (const socket of this.players.keys()) send(socket, { event: 'match', data: match });
+    this.broadcast({ event: 'match', data: match });
   }
 
   /** Without this, a phone that lost its connection would keep its place in the room for minutes. */
-  private check(): void {
-    const now = performance.now();
-    for (const [socket, heardAt] of this.heard) {
-      if (now - heardAt < SILENT_MS) continue;
+  private dropSilent(): void {
+    const oldest = Date.now() - SILENT_MS[this.world ? 'match' : 'lobby'];
+    for (const [socket, { joinedAt }] of [...this.players]) {
+      const pingedAt = this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? 0;
+      if (Math.max(pingedAt, this.heard.get(socket) ?? 0, joinedAt) >= oldest) continue;
       this.leave(socket);
       socket.close();
     }
-    if (this.players.size > 0 && now - this.lastReport >= REPORT_EVERY_MS) this.report();
+  }
+
+  /** There is only one alarm, so this sets it for whatever is next. */
+  private setAlarm(): void {
+    const check = Date.now() + CHECK_EVERY_MS[this.world ? 'match' : 'lobby'];
+    void this.ctx.storage.setAlarm(Math.min(check, this.kept!.startsAt ?? Infinity));
+  }
+
+  private keep(kept: Kept): void {
+    this.kept = kept;
+    this.ctx.storage.kv.put('kept', kept);
+  }
+
+  private isFull(): boolean {
+    return this.players.size >= ROOM.maxPlayers;
+  }
+
+  /** The lowest player number that nobody has. */
+  private freeNumber(): number {
+    const taken = new Set([...this.players.values()].map(({ number }) => number));
+    let number = 1;
+    while (taken.has(number)) number++;
+    return number;
+  }
+
+  /** The coat `wish`, or the next one that nobody but `player` wears. */
+  private freeCoat(wish: number, player?: Player): number {
+    const others = [...this.players.values()].filter((other) => other !== player);
+    const taken = new Set(others.map(({ character }) => character.coat));
+    const coats = LOOKS.coat.map((_, i) => (wish + i) % LOOKS.coat.length);
+    return coats.find((coat) => !taken.has(coat)) ?? wish;
   }
 
   /** Tells the main page about a public room. */
   private report(): void {
-    if (!this.game?.isPublic) return;
-    this.lastReport = performance.now();
-    const { map, mode } = this.game.world;
+    const { isPublic, mapId, mode } = this.kept!;
+    if (!isPublic) return;
+    this.lastReport = Date.now();
     const code = this.ctx.id.name!;
     this.ctx.waitUntil(
-      this.lobby
-        .report({ code, mapId: map.id, mode, players: this.players.size })
-        .catch((error: unknown) => {
-          // The game goes on, and the next report needs a new stub.
-          console.error('The lobby did not answer', error);
-          this.lobby = this.env.LOBBY.getByName(LOBBY_NAME);
-        }),
+      this.lobby.report({ code, mapId, mode, players: this.players.size }).catch((error: unknown) => {
+        // The game goes on, and the next report needs a new stub.
+        console.error('The lobby did not answer', error);
+        this.lobby = this.env.LOBBY.getByName(LOBBY_NAME);
+      }),
     );
   }
 
   private broadcastOnline(): void {
-    for (const socket of this.players.keys()) {
-      send(socket, { event: 'online', data: { count: this.players.size } });
-    }
+    this.broadcast({ event: 'online', data: { count: this.players.size } });
+  }
+
+  private broadcastLobby(): void {
+    const { startsAt } = this.kept!;
+    this.broadcast({
+      event: 'lobby',
+      data: {
+        managerId: this.manager().id,
+        startsIn: startsAt === undefined ? null : Math.max(0, startsAt - Date.now()),
+        players: [...this.players.values()].map(({ id, name, character }) => ({ id, name, character })),
+      },
+    });
+  }
+
+  private broadcast(message: ServerMessage): void {
+    for (const socket of this.players.keys()) send(socket, message);
   }
 }
 
-function newGame({ password, mapId, mode }: Kept, isPublic: boolean): Game {
-  return { password, isPublic, world: new World(findMap(mapId)!, mode) };
+function attach(socket: WebSocket, attached: Attached): void {
+  socket.serializeAttachment(attached);
+}
+
+function turnAway(socket: WebSocket): void {
+  send(socket, { event: 'full', data: {} });
+  socket.close();
 }
 
 function readMessage(raw: unknown): { event?: ClientMessage['event']; data?: unknown } | undefined {

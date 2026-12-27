@@ -12,7 +12,7 @@ An online multiplayer snowball fight in the browser. Like Counter-Strike, but on
 
 Early, but playable. Run around a snowy forest or a house in first person, throw snowballs and score the most points before the match ends.
 
-To play with friends, make a room, with a password if you like, and send them its link. You can also join a public room from the main page, or make one.
+To play with friends, make a room, with a password if you like, and send them its link. Everyone who joins lines up in the lobby until you start the match or a timer does. You can also join a public room from the main page, or make one.
 
 Rooms have two modes. Simple is a plain snowball fight. In gun mode your snowballs turn into rocks, fire and bombs as you hit more people.
 
@@ -30,9 +30,9 @@ pnpm install
 pnpm dev
 ```
 
-Then open the address it prints, normally http://localhost:5173, and pick a map to make a room. Click to capture the mouse, then use WASD to move, Space to jump, left click to throw, R to make new snowballs and Esc to let go. Open the room link in a second window to see another player.
+Then open the address it prints, normally http://localhost:5173, pick a map to make a room and press Start. Click if the mouse isn't captured yet, then use WASD to move, Space to jump, left click to throw, R to make new snowballs and Esc to let go. Open the room link in a second window to see another player.
 
-To play on a phone, connect it to the same Wi-Fi, start the game with `PHONE=1 pnpm dev` (in PowerShell: `$env:PHONE=1; pnpm dev`) and open the "Network" address on the phone. Make a room, tap to start, move with the left thumb and look around with the right one.
+To play on a phone, connect it to the same Wi-Fi, start the game with `PHONE=1 pnpm dev` (in PowerShell: `$env:PHONE=1; pnpm dev`) and open the "Network" address on the phone. Make a room, tap Start, move with the left thumb and look around with the right one.
 
 ## Contribute
 

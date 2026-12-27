@@ -1,5 +1,5 @@
 import type { InputStep } from '@snowbattle/shared';
-import { addTouchLayer } from './touch';
+import { addTouchLayer, isTouchDevice } from './touch';
 
 const RADIANS_PER_PIXEL = 0.0022;
 /** Higher than for the mouse, because a thumb has little room to move. */
@@ -14,6 +14,10 @@ export interface Controls {
   pitch: number;
   /** Set by a click, so that a quick one still counts. Clear it once a step has used it. */
   clicked: boolean;
+  /** Lets the player start playing with a click or tap, and does it right away where the browser allows that. */
+  start(): void;
+  /** Gives the mouse and the screen back, and ignores clicks and taps until `start`. */
+  pause(): void;
   /** What is held down right now. */
   read(): Omit<InputStep, 'seq'>;
   stop(): void;
@@ -21,8 +25,8 @@ export interface Controls {
 
 /**
  * Keyboard and mouse, or touch. Clicking `element` captures the mouse, and tapping
- * it shows the touch controls. The game only listens after one of these, and
- * `onPlaying` is told when that changes.
+ * it shows the touch controls, both only after `start`. The game only listens after
+ * one of these, and `onPlaying` is told when that changes.
  */
 export function startControls(
   element: HTMLElement,
@@ -31,6 +35,7 @@ export function startControls(
   const listeners = new AbortController();
   const { signal } = listeners;
   const held = new Set<string>();
+  let started = false;
   let touching = false;
   const isCaptured = () => document.pointerLockElement === element;
   const isPlaying = () => touching || isCaptured();
@@ -50,6 +55,17 @@ export function startControls(
         throwing: controls.clicked || held.has(THROW),
         reload: held.has('KeyR'),
       };
+    },
+    start() {
+      started = true;
+      if (!isTouchDevice()) captureMouse();
+      // Going full screen needs a tap, so without a recent one the player has to tap first.
+      else if (!document.fullscreenEnabled || document.fullscreenElement || navigator.userActivation?.isActive) touch();
+    },
+    pause() {
+      started = false;
+      if (touching) setTouching(false);
+      if (isCaptured()) document.exitPointerLock();
     },
     stop() {
       listeners.abort();
@@ -82,12 +98,19 @@ export function startControls(
     onPlaying(isPlaying());
   };
 
+  const touch = () => {
+    setTouching(true);
+    if (!document.fullscreenElement) void fillScreen();
+  };
+  const captureMouse = () => {
+    // The browser refuses for a moment after Esc, and before the first click. The next click works.
+    Promise.resolve(element.requestPointerLock()).catch(() => {});
+  };
+
   element.addEventListener(
     'pointerup',
     (event) => {
-      if (event.pointerType === 'mouse' || isPlaying()) return;
-      setTouching(true);
-      void fillScreen();
+      if (event.pointerType !== 'mouse' && started && !isPlaying()) touch();
     },
     { signal },
   );
@@ -103,8 +126,7 @@ export function startControls(
   element.addEventListener(
     'click',
     () => {
-      // The browser refuses for a moment after Esc. The next click works.
-      if (!isPlaying()) Promise.resolve(element.requestPointerLock()).catch(() => {});
+      if (started && !isPlaying()) captureMouse();
     },
     { signal },
   );

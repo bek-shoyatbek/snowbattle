@@ -9,6 +9,8 @@ export const ROOM = {
   maxPasswordLength: 32,
   /** In `gun` mode, hits upgrade a player's snowballs through `SNOWBALL_KINDS`. */
   modes: ['simple', 'gun'],
+  /** Seconds that the manager can choose from to start a match by itself. */
+  timers: [10, 30, 60],
 } as const;
 
 export type Mode = (typeof ROOM.modes)[number];

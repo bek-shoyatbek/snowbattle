@@ -1,4 +1,5 @@
 import { LOOKS, type Score, type ServerEvents } from '@snowbattle/shared';
+import { Icon } from './Icon';
 
 const SHORT_LIST = 5;
 
@@ -20,13 +21,16 @@ export function Scoreboard({ match, playerId }: Props) {
   );
 }
 
-/** Who won, shown between two matches. */
+/** Who won, shown until everyone is back in the lobby. */
 export function MatchResult({ match, playerId }: Props) {
   return (
     <div className="overlay" role="status">
       <h1>{resultText(match.scores, playerId)}</h1>
       <Scores scores={match.scores.slice(0, SHORT_LIST)} playerId={playerId} />
-      <p>Next match in {match.secondsLeft}</p>
+      <p className="with-icon" role="img" aria-label={`Back to the lobby in ${match.secondsLeft}`}>
+        <Icon name="players" />
+        {match.secondsLeft}
+      </p>
     </div>
   );
 }

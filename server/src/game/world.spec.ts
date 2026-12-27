@@ -1,6 +1,8 @@
-import { MATCH, PLAYER, ROOM, SNOWBALL, SNOWBALL_KINDS, STEP_SECONDS, box, type GameMap, type InputStep, type Mode } from '@snowbattle/shared';
+import { MATCH, PLAYER, SNOWBALL, SNOWBALL_KINDS, STEP_SECONDS, box, type GameMap, type InputStep, type Mode } from '@snowbattle/shared';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { World } from './world.js';
+
+const LOOK = { coat: 0, hatColor: 0, hat: 0, skin: 0 };
 
 const MAP: GameMap = {
   id: 'test',
@@ -31,7 +33,7 @@ describe('World', () => {
 
   beforeEach(() => {
     world = new World(MAP);
-    world.addPlayer('a');
+    world.addPlayer('a', 'Player 1', LOOK);
   });
 
   it('moves a player by the steps they send and reports the last one used', () => {
@@ -70,7 +72,7 @@ describe('World', () => {
   });
 
   it('shows players to each other, at different spawns', () => {
-    world.addPlayer('b');
+    world.addPlayer('b', 'Player 2', LOOK);
     expect(self().others).toMatchObject([{ id: 'b', position: { x: 20 } }]);
     world.removePlayer('b');
     expect(self().others).toEqual([]);
@@ -79,7 +81,7 @@ describe('World', () => {
   it('puts a player who falls out of the map back on a spawn', () => {
     const [spawn] = MAP.spawns;
     world = new World({ ...MAP, solids: [], spawns: [spawn!] });
-    world.addPlayer('a');
+    world.addPlayer('a', 'Player 1', LOOK);
     let lowest = 0;
     for (let i = 0; i < 120; i++) {
       world.advance(1 / 30);
@@ -104,8 +106,8 @@ describe('World snowballs', () => {
       { position: { x: 1.5, y: 0, z: -6 }, yaw: 0 },
     ];
     world = new World({ ...MAP, solids, spawns }, mode);
-    world.addPlayer('a');
-    world.addPlayer('b');
+    world.addPlayer('a', 'Player 1', LOOK);
+    world.addPlayer('b', 'Player 2', LOOK);
     seq = 0;
   };
   beforeEach(() => beforeMatch());
@@ -132,8 +134,8 @@ describe('World snowballs', () => {
 
   it('stops at walls', () => {
     world = new World({ ...world.map, solids: [...MAP.solids, box(0, 0, -3, 4, 4, 0.1)] });
-    world.addPlayer('a');
-    world.addPlayer('b');
+    world.addPlayer('a', 'Player 1', LOOK);
+    world.addPlayer('b', 'Player 2', LOOK);
     play(0.05, { throwing: true });
     expect(play(1, {})).toBe(1);
     expect(see('b').hits).toBe(0);
@@ -174,27 +176,10 @@ describe('World snowballs', () => {
     expect(see('a').others).toHaveLength(1);
   });
 
-  it('lets players change how they look, but never into the coat of someone else', () => {
-    const looks = () => Object.fromEntries(world.match().scores.map(({ id, character }) => [id, character]));
-    const wish = { coat: 5, hatColor: 2, hat: 3, skin: 4 };
-    world.dress('a', wish);
-    world.dress('b', wish);
-    expect(looks()).toEqual({ a: wish, b: { ...wish, coat: 6 } });
-    // Their own coat is not in the way.
-    world.dress('a', { ...wish, hat: 0 });
-    expect(looks().a).toEqual({ ...wish, hat: 0 });
-
-    for (let i = 2; i < ROOM.maxPlayers; i++) {
-      world.addPlayer(`${i}`);
-      world.dress(`${i}`, wish);
-    }
-    expect(new Set(Object.values(looks()).map(({ coat }) => coat)).size).toBe(ROOM.maxPlayers);
-  });
-
   it('gives points for hits and more for a knockout, best player first', () => {
     expect(world.match().scores.map(({ name }) => name)).toEqual(['Player 1', 'Player 2']);
     world.removePlayer('a');
-    world.addPlayer('a');
+    world.addPlayer('a', 'Player 1', LOOK);
     expect(world.match().scores.map(({ id, name }) => id + name)).toEqual(['bPlayer 2', 'aPlayer 1']);
 
     beforeMatch();
@@ -205,7 +190,7 @@ describe('World snowballs', () => {
     ]);
   });
 
-  it('ends the match, then starts a new one from zero', () => {
+  it('ends the match, then waits for the break to end', () => {
     play(0.05, { throwing: true });
     play(1, {});
     world.advance(MATCH.seconds);
@@ -216,18 +201,9 @@ describe('World snowballs', () => {
     expect(see('b').hits).toBe(1);
     expect(world.match().scores[0]).toMatchObject({ id: 'a', points: MATCH.hitPoints });
 
+    expect(world.ended).toBe(false);
     world.advance(MATCH.breakSeconds);
-    expect(world.match()).toMatchObject({ over: false, secondsLeft: MATCH.seconds });
-    expect(world.match().scores.map(({ points }) => points)).toEqual([0, 0]);
-    expect(see('b').hits).toBe(0);
-  });
-
-  it('starts a fresh match when the first player joins', () => {
-    world.advance(60);
-    world.removePlayer('a');
-    world.removePlayer('b');
-    world.addPlayer('c');
-    expect(world.match().secondsLeft).toBe(MATCH.seconds);
+    expect(world.ended).toBe(true);
   });
 
   it('survives the thrower leaving while the snowball is in the air', () => {
@@ -286,27 +262,23 @@ describe('World snowballs', () => {
 
     it('hits everyone near a bomb, except the thrower and those behind a wall', () => {
       startWith('bomb');
-      world.addPlayer('c');
+      world.addPlayer('c', 'Player 3', LOOK);
       expect(throwOne()).toBe('bomb');
       expect([see('a').hits, see('b').hits, see('c').hits]).toEqual([0, 2, 2]);
 
       startWith('bomb', [...MAP.solids, box(0.75, 0, -6, 0.1, 4, 4)]);
-      world.addPlayer('c');
+      world.addPlayer('c', 'Player 3', LOOK);
       throwOne();
       expect([see('a').hits, see('b').hits, see('c').hits]).toEqual([0, 2, 0]);
     });
 
-    it('takes one upgrade for a knockout and all of them for a new match', () => {
+    it('takes one upgrade for a knockout', () => {
       startWith('fire');
       for (let i = 1; i < 1.2 / STEP_SECONDS; i++) {
         world.receive('b', [{ ...STILL, seq: i, yaw: Math.PI, throwing: true }]);
         world.advance(STEP_SECONDS);
       }
       expect(see('a')).toMatchObject({ hits: 3, upgradeHits: SNOWBALL_KINDS[1]!.fromHits });
-
-      world.advance(MATCH.seconds);
-      world.advance(MATCH.breakSeconds);
-      expect(see('a').upgradeHits).toBe(0);
     });
   });
 });

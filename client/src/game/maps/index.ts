@@ -13,6 +13,22 @@ const LOOKS: Record<string, (map: GameMap) => THREE.Object3D> = {
   house: buildHouse,
 };
 
+/**
+ * Where the players of a room stand while they wait, and which way they look. It needs
+ * about 7 m to the sides and 10 m to the front without anything in the way.
+ */
+const STAGES: Record<string, { x: number; y: number; z: number; yaw: number }> = {
+  // Beside the tower, where no tree or rock is in the way
+  forest: { x: 3, y: 0, z: 6, yaw: 2.48 },
+  // In front of the door
+  house: { x: 0, y: 0, z: 10, yaw: Math.PI },
+};
+
+export function stageOf(map: GameMap) {
+  const { position, yaw } = map.spawns[0]!;
+  return STAGES[map.id] ?? { ...position, yaw };
+}
+
 export function buildMap(map: GameMap): THREE.Object3D {
   return (LOOKS[map.id] ?? buildPlainMap)(map);
 }
