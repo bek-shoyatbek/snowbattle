@@ -39,12 +39,14 @@ export function App() {
           {connected && <Players count={online} />}
           {connected && latency !== null && <span>{latency} ms</span>}
           {playing && !connected && (full ? <span role="status">Room full</span> : <Spinner />)}
-          {playing && !isTouchDevice() && (
-            <span className="with-icon" role="img" aria-label="Esc opens the menu">
-              <kbd>Esc</kbd>
-              <Icon name="menu" />
-            </span>
-          )}
+        </div>
+      )}
+      {/* The game holds the mouse, so this shows the key. Phones have a real button in touch.ts. */}
+      {playing && !isTouchDevice() && (
+        <div className="exit">
+          <kbd>Esc</kbd>
+          <Icon name="leave" />
+          Exit
         </div>
       )}
       {connected && (

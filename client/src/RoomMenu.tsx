@@ -129,7 +129,7 @@ export function PasswordForm({ room, wrong }: { room: Room; wrong: boolean }) {
           Join
         </button>
       </div>
-      <LeaveButton />
+      <ExitButton />
     </form>
   );
 }
@@ -156,11 +156,12 @@ export function Spinner() {
   return <span className="spinner" role="status" aria-label="Connecting to the server" />;
 }
 
-function LeaveButton() {
+/** Leaves the room. While playing, the exit button opens the menu with this one, so nobody leaves by accident. */
+function ExitButton() {
   return (
     <a className="button leave" href="/">
       <Icon name="leave" />
-      Leave
+      Exit
     </a>
   );
 }
@@ -233,7 +234,7 @@ export function Invite({ room, online, full }: { room: Room; online: number; ful
           <Icon name={canShare ? 'share' : copied ? 'check' : 'copy'} />
         </button>
       </div>
-      <LeaveButton />
+      <ExitButton />
     </div>
   );
 }

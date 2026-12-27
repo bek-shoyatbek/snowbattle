@@ -12,7 +12,6 @@ const ICONS = {
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c4 4 4 14 0 18M12 3c-4 4-4 14 0 18"/>',
   key: '<circle cx="8" cy="16" r="4"/><path d="M11 13l9-9M16 8l3 3"/>',
   edit: '<path d="M4 20l1-5L16 4l4 4L9 19zM13 7l4 4"/>',
-  menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   move: '<path d="M12 3v18M3 12h18M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
   jump: '<path d="M12 17V4M6 10l6-6 6 6M5 21h14"/>',
   reload: '<path d="M20 12a8 8 0 1 1-2.5-5.8L20 8M20 3v5h-5"/>',

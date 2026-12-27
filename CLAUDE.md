@@ -65,7 +65,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - Whoever makes a room chooses private (the default) or public. A public room's link ends in `&public=1`, and it never has a password. As with the map, the first player's link decides, so a running private room can't be made public.
 - Without a room in the address, the main page lists the public rooms and makes new ones, in front of a map nobody plays on. The server keeps such connections in `lobby` and sends them `rooms` at every change.
 - Players type a name before anything else, and the browser remembers it (`client/src/net/room.ts`). There are no accounts or passwords for players, and two can have the same name. The client sends `name` after every `welcome`, and `cleanName` in `shared` makes it safe to show on both sides.
-- Players leave with "Leave" in the menu. They get to the menu with Esc, or with the menu button on phones.
+- Players leave with "Exit" in the menu. The exit button shown while playing, or Esc on computers, only opens that menu, so nobody leaves by accident.
 - `ROOM` has the player limit and the maps that the main page offers. Every map there needs a spawn for each player.
 - The gateway keeps one `World` for each game. When a room is full it sends `full` and disconnects, and the client keeps trying until there is a place.
 - The gateway drops players whose browser stops answering within 20 seconds, so sleeping phones don't keep a place.

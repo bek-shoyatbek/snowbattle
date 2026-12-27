@@ -19,7 +19,7 @@ interface Handlers {
   release(key: string): void;
   /** A drag, in CSS pixels. */
   look(x: number, y: number): void;
-  /** The Menu button. */
+  /** The exit button. */
   stop(): void;
 }
 
@@ -57,8 +57,9 @@ export function addTouchLayer(parent: HTMLElement, { press, release, look, stop 
       return button;
     }),
   );
-  const menu = iconButton('menu', 'Menu');
-  layer.append(menu);
+  const exit = iconButton('leave', 'Exit');
+  exit.append('Exit');
+  layer.append(exit);
   parent.append(layer);
 
   const fingers = new Map<number, Finger>();
@@ -88,7 +89,7 @@ export function addTouchLayer(parent: HTMLElement, { press, release, look, stop 
   layer.addEventListener('touchstart', (event) => event.preventDefault(), { passive: false });
   layer.addEventListener('contextmenu', (event) => event.preventDefault());
   layer.addEventListener('pointerdown', (event) => {
-    if (event.target === menu) return;
+    if (event.target === exit) return;
     const { pointerId, clientX: x, clientY: y } = event;
     const key = (event.target as HTMLElement).dataset.key;
     const steering = [...fingers.values()].some(({ use }) => use === 'stick');
@@ -115,7 +116,7 @@ export function addTouchLayer(parent: HTMLElement, { press, release, look, stop 
   layer.addEventListener('pointerup', ({ pointerId, target }) => {
     lift(pointerId);
     // Not when the finger lands, or lifting it would count as the tap that starts the game.
-    if (target === menu) stop();
+    if (target === exit) stop();
   });
   layer.addEventListener('pointercancel', ({ pointerId }) => lift(pointerId));
 

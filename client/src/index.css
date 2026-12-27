@@ -81,6 +81,7 @@ kbd {
 }
 
 .hud,
+.exit,
 .fight,
 .scoreboard,
 .flash,
@@ -460,13 +461,32 @@ kbd {
 }
 
 /* Between the numbers on the left and the scores on the right. */
-.touch .touch-menu {
+.exit,
+.touch .touch-leave {
   top: max(12px, env(safe-area-inset-top));
   left: 50%;
-  width: 64px;
-  height: 44px;
   translate: -50% 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 44px;
   border-radius: 22px;
+  font: 600 16px system-ui, sans-serif;
+}
+
+.touch .touch-leave {
+  width: 88px;
+}
+
+.exit {
+  padding: 0 16px;
+  background: rgb(20 52 74 / 70%);
+  color: #fff;
+}
+
+.exit kbd {
+  color: #14344a;
 }
 
 .touch .touch-throw {
@@ -514,6 +534,11 @@ kbd {
   }
 
   @media (orientation: portrait) {
+    /* Below the exit button, which long names would reach. */
+    .scoreboard .scores {
+      margin-top: 22px;
+    }
+
     .overlay .turn {
       display: block;
       margin-top: 12px;
