@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { IncomingMessage } from 'node:http';
 import { Logger, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
 import {
   ConnectedSocket,
@@ -8,52 +9,93 @@ import {
   type OnGatewayConnection,
   type OnGatewayDisconnect,
 } from '@nestjs/websockets';
-import { DEFAULT_MAP_ID, WS_PATH, findMap, type ServerMessage } from '@snowbattle/shared';
+import {
+  DEFAULT_MAP_ID,
+  ROOM,
+  WS_PATH,
+  findMap,
+  readRoom,
+  type GameMap,
+  type Room,
+  type ServerMessage,
+} from '@snowbattle/shared';
 import { WebSocket } from 'ws';
 import { parseInput, parsePing } from './parse-message.js';
 import { World } from './world.js';
 
 const UPDATES_PER_SECOND = 30;
+/** Players whose browser stays silent for one to two of these are gone, such as a phone that went to sleep. */
+const CHECK_EVERY_MS = 10_000;
+
+/** One running game, which is the open one or a room. It exists while someone is in it. */
+interface Game {
+  /** The room code, or undefined for the open game. */
+  code: string | undefined;
+  world: World;
+  players: Map<WebSocket, string>;
+  /** The match as last sent, because only changes are sent. */
+  sentMatch: string;
+}
 
 @WebSocketGateway({ path: WS_PATH })
 export class GameGateway
   implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit, OnModuleDestroy
 {
   private readonly logger = new Logger(GameGateway.name);
-  private readonly players = new Map<WebSocket, string>();
-  private readonly world = createWorld();
+  private readonly openMap = findOpenMap();
+  /** By room code. */
+  private readonly games = new Map<string | undefined, Game>();
+  /** The game each player is in. */
+  private readonly gameOf = new Map<WebSocket, Game>();
+  /** Who answered since the last check. */
+  private readonly awake = new WeakSet<WebSocket>();
   private timer?: NodeJS.Timeout;
+  private checkTimer?: NodeJS.Timeout;
   private lastUpdate = 0;
-  /** The match as last sent, because only changes are sent. */
-  private sentMatch = '';
 
   onModuleInit(): void {
-    this.logger.log(`Playing on "${this.world.map.name}"`);
+    this.logger.log(`The open game is on "${this.openMap.name}"`);
     this.lastUpdate = performance.now();
     this.timer = setInterval(() => this.update(), 1000 / UPDATES_PER_SECOND);
+    this.checkTimer = setInterval(() => this.dropSilent(), CHECK_EVERY_MS);
   }
 
   onModuleDestroy(): void {
     clearInterval(this.timer);
+    clearInterval(this.checkTimer);
   }
 
-  handleConnection(socket: WebSocket): void {
+  handleConnection(socket: WebSocket, { url = '' }: IncomingMessage): void {
+    const room = readRoom(new URLSearchParams(url.split('?')[1]));
+    const game = this.games.get(room?.code) ?? this.startGame(room);
+    if (room && game.players.size >= ROOM.maxPlayers) {
+      this.send(socket, { event: 'full', data: {} });
+      socket.close();
+      return;
+    }
+
     const playerId = randomUUID();
-    this.players.set(socket, playerId);
-    const { yaw } = this.world.addPlayer(playerId);
+    this.gameOf.set(socket, game);
+    game.players.set(socket, playerId);
+    this.awake.add(socket);
+    socket.on('pong', () => this.awake.add(socket));
+    const { yaw } = game.world.addPlayer(playerId);
     this.logger.log(`Player ${playerId} connected`);
 
-    this.send(socket, { event: 'welcome', data: { playerId, mapId: this.world.map.id, yaw } });
-    this.broadcastOnline();
+    this.send(socket, { event: 'welcome', data: { playerId, mapId: game.world.map.id, yaw } });
+    this.broadcastOnline(game);
   }
 
   handleDisconnect(socket: WebSocket): void {
-    const playerId = this.players.get(socket);
-    if (!playerId) return;
-    this.players.delete(socket);
-    this.world.removePlayer(playerId);
+    const game = this.gameOf.get(socket);
+    const playerId = game?.players.get(socket);
+    if (!game || !playerId) return;
+    this.gameOf.delete(socket);
+    game.players.delete(socket);
+    game.world.removePlayer(playerId);
     this.logger.log(`Player ${playerId} disconnected`);
-    this.broadcastOnline();
+    if (game.players.size === 0) this.games.delete(game.code);
+    else this.broadcastOnline(game);
   }
 
   @SubscribeMessage('ping')
@@ -64,31 +106,56 @@ export class GameGateway
 
   @SubscribeMessage('input')
   handleInput(@ConnectedSocket() socket: WebSocket, @MessageBody() body: unknown): void {
-    const playerId = this.players.get(socket);
+    const game = this.gameOf.get(socket);
+    const playerId = game?.players.get(socket);
     const input = parseInput(body);
-    if (playerId && input) this.world.receive(playerId, input.steps);
+    if (game && playerId && input) game.world.receive(playerId, input.steps);
+  }
+
+  private startGame(room: Room | undefined): Game {
+    const map = room ? findMap(room.mapId)! : this.openMap;
+    const game: Game = { code: room?.code, world: new World(map), players: new Map(), sentMatch: '' };
+    this.games.set(game.code, game);
+    return game;
   }
 
   private update(): void {
     const now = performance.now();
-    this.world.advance((now - this.lastUpdate) / 1000);
+    const seconds = (now - this.lastUpdate) / 1000;
     this.lastUpdate = now;
+    for (const game of this.games.values()) this.updateGame(game, seconds, now);
+  }
 
-    for (const [socket, playerId] of this.players) {
-      const data = this.world.snapshotFor(playerId, now);
+  private updateGame(game: Game, seconds: number, now: number): void {
+    const { world, players } = game;
+    world.advance(seconds);
+
+    for (const [socket, playerId] of players) {
+      const data = world.snapshotFor(playerId, now);
       if (data) this.send(socket, { event: 'snapshot', data });
     }
 
-    const match = this.world.match();
+    const match = world.match();
     const text = JSON.stringify(match);
-    if (text === this.sentMatch) return;
-    this.sentMatch = text;
-    for (const socket of this.players.keys()) this.send(socket, { event: 'match', data: match });
+    if (text === game.sentMatch) return;
+    game.sentMatch = text;
+    for (const socket of players.keys()) this.send(socket, { event: 'match', data: match });
   }
 
-  private broadcastOnline(): void {
-    for (const socket of this.players.keys()) {
-      this.send(socket, { event: 'online', data: { count: this.players.size } });
+  /** Without this, a phone that lost its connection would keep its place in a room for minutes. */
+  private dropSilent(): void {
+    for (const socket of this.gameOf.keys()) {
+      if (!this.awake.delete(socket)) {
+        socket.terminate();
+        continue;
+      }
+      socket.ping();
+    }
+  }
+
+  private broadcastOnline({ players }: Game): void {
+    for (const socket of players.keys()) {
+      this.send(socket, { event: 'online', data: { count: players.size } });
     }
   }
 
@@ -99,9 +166,9 @@ export class GameGateway
   }
 }
 
-function createWorld(): World {
+function findOpenMap(): GameMap {
   const id = process.env.MAP ?? DEFAULT_MAP_ID;
   const map = findMap(id);
   if (!map) throw new Error(`There is no map called "${id}"`);
-  return new World(map);
+  return map;
 }

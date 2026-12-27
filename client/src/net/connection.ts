@@ -1,4 +1,5 @@
-import { WS_PATH, type ClientMessage, type ServerMessage } from '@snowbattle/shared';
+import { WS_PATH, roomQuery, type ClientMessage, type ServerMessage } from '@snowbattle/shared';
+import { room } from './room';
 
 const RETRY_MS = 2000;
 
@@ -18,6 +19,7 @@ export function connect(handlers: Handlers): Connection {
   // Online the game server has its own address. In development it shares the page's.
   const url = new URL(WS_PATH, import.meta.env.VITE_SERVER_URL ?? window.location.href);
   url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
+  if (room) url.search = roomQuery(room);
 
   let socket: WebSocket;
   let retry: number | undefined;

@@ -31,6 +31,8 @@ const SMOOTH_FPS = 45;
 
 export interface GameStatus {
   connected: boolean;
+  /** True while the room has no place left. The game keeps trying to get in. */
+  full: boolean;
   online: number;
   /** Round trip time in milliseconds, or null before the first answer. */
   latency: number | null;
@@ -49,6 +51,7 @@ export interface GameStatus {
 
 export const INITIAL_STATUS: GameStatus = {
   connected: false,
+  full: false,
   online: 0,
   latency: null,
   playing: false,
@@ -137,13 +140,16 @@ export function startGame(
           sounds: new BattleSounds(map, speaker.play),
           out: false,
         };
-        onStatus({ playerId: message.data.playerId });
+        onStatus({ connected: true, full: false, playerId: message.data.playerId });
         controls.yaw = message.data.yaw;
         controls.pitch = 0;
         winter.cover(map);
         winter.scene.add(session.scenery, session.others.group, session.snowballs.group, session.aimLine.group);
         break;
       }
+      case 'full':
+        onStatus({ full: true });
+        break;
       case 'online':
         onStatus({ online: message.data.count });
         break;
@@ -173,10 +179,7 @@ export function startGame(
 
   const ping = () => connection.send({ event: 'ping', data: { sentAt: performance.now() } });
   const connection = connect({
-    onOpen() {
-      onStatus({ connected: true });
-      ping();
-    },
+    onOpen: ping,
     onMessage: receive,
     onClose() {
       endSession();

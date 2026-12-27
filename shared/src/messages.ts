@@ -31,9 +31,11 @@ export interface InputStep extends MoveInput {
 
 /** Messages the server sends to the client. */
 export interface ServerEvents {
-  /** Sent once, right after the connection opens. `yaw` is where to look first. */
+  /** Sent once, when the player is in the game. `yaw` is where to look first. */
   welcome: { playerId: string; mapId: string; yaw: number };
-  /** Sent to everyone when a player connects or disconnects. */
+  /** Sent instead of `welcome` when the room has no place left. The server then disconnects. */
+  full: Record<string, never>;
+  /** Sent to everyone in the same game when one of them connects or disconnects. */
   online: { count: number };
   /** Answers a `ping`. */
   pong: { sentAt: number };

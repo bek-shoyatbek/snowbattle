@@ -1,0 +1,40 @@
+/** Rooms are private games for friends, next to the open game that anyone can join. */
+export const ROOM = {
+  /** One for every spawn. The open game has no limit. */
+  maxPlayers: 8,
+  /** Maps to choose from when making a room. */
+  mapIds: ['forest', 'house'],
+} as const;
+
+const CODE_LENGTH = 8;
+/** 32 of them, so a random byte picks each one equally often. No l or o, which look like 1 and 0. */
+const CODE_LETTERS = '0123456789abcdefghijkmnpqrstuvwx';
+const CODE = new RegExp(`^[${CODE_LETTERS}]{${CODE_LENGTH}}$`);
+
+/**
+ * Everything there is to know about a room is in its link, so the link keeps
+ * working after everyone has left and after the server restarts.
+ */
+export interface Room {
+  code: string;
+  /** Used by whoever comes first. Others get the map the room already plays. */
+  mapId: string;
+}
+
+/** Makes a room code from 8 random bytes. Knowing the code is what lets people in. */
+export function roomCode(randomBytes: Uint8Array): string {
+  return Array.from(randomBytes.subarray(0, CODE_LENGTH), (byte) => CODE_LETTERS[byte % 32]).join('');
+}
+
+/** The part of a link after the `?`. The page and the WebSocket use the same. */
+export function roomQuery({ code, mapId }: Room): string {
+  return `room=${code}&map=${mapId}`;
+}
+
+/** Reads `roomQuery` back. Without a valid room it is undefined, which means the open game. */
+export function readRoom(query: { get(name: string): string | null }): Room | undefined {
+  const code = query.get('room');
+  if (!code || !CODE.test(code)) return undefined;
+  const mapId = ROOM.mapIds.find((id) => id === query.get('map')) ?? ROOM.mapIds[0];
+  return { code, mapId };
+}

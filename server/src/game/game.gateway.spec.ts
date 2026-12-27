@@ -2,7 +2,7 @@ import type { AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
 import { WsAdapter } from '@nestjs/platform-ws';
 import { Test } from '@nestjs/testing';
-import { DEFAULT_MAP_ID, WS_PATH, type ServerMessage } from '@snowbattle/shared';
+import { DEFAULT_MAP_ID, ROOM, WS_PATH, roomQuery, type ServerMessage } from '@snowbattle/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { AppModule } from '../app.module.js';
@@ -77,6 +77,44 @@ describe('GameGateway', () => {
     const second = new TestPlayer(url);
     await first.waitFor(names('Player 1', 'Player 2'));
     await second.waitFor(names('Player 1', 'Player 2'));
+  });
+
+  it('keeps a room apart from other rooms and the open game', async () => {
+    const room = (code: string) => new TestPlayer(`${url}?${roomQuery({ code, mapId: 'house' })}`);
+    const outsiders = [new TestPlayer(url), room('00000000')];
+    const host = room('abcdefgh');
+    await host.waitFor({ event: 'welcome', data: expect.objectContaining({ mapId: 'house' }) });
+    // The room already plays a map, so another one in the link changes nothing.
+    const friend = new TestPlayer(`${url}?${roomQuery({ code: 'abcdefgh', mapId: 'forest' })}`);
+    await friend.waitFor({ event: 'welcome', data: expect.objectContaining({ mapId: 'house' }) });
+    for (const player of [host, friend]) {
+      await player.waitFor({ event: 'online', data: { count: 2 } });
+      await player.waitFor({
+        event: 'snapshot',
+        data: expect.objectContaining({ others: [expect.anything()] }),
+      });
+    }
+    for (const player of outsiders) {
+      await player.waitFor({ event: 'snapshot', data: expect.objectContaining({ others: [] }) });
+      expect(player.received).not.toContainEqual({ event: 'online', data: { count: 2 } });
+    }
+  });
+
+  it('turns players away from a full room until someone leaves', async () => {
+    const roomUrl = `${url}?${roomQuery({ code: 'abcdefgh', mapId: 'forest' })}`;
+    const players = Array.from({ length: ROOM.maxPlayers }, () => new TestPlayer(roomUrl));
+    for (const player of players) {
+      await player.waitFor({ event: 'online', data: { count: ROOM.maxPlayers } });
+    }
+
+    const late = new TestPlayer(roomUrl);
+    await late.waitFor({ event: 'full', data: {} });
+    await expect.poll(() => late.socket.readyState).toBe(WebSocket.CLOSED);
+    expect(late.received).toHaveLength(1);
+
+    players[0]!.socket.close();
+    await players[1]!.waitFor({ event: 'online', data: { count: ROOM.maxPlayers - 1 } });
+    await new TestPlayer(roomUrl).waitFor({ event: 'online', data: { count: ROOM.maxPlayers } });
   });
 
   it('answers a ping and ignores invalid messages', async () => {

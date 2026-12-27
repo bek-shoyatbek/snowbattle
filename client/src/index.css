@@ -145,6 +145,54 @@ body {
   font-size: 15px;
 }
 
+/* The rest of the overlay lets clicks through, because they start the game. */
+.room-menu {
+  max-width: calc(100vw - 32px);
+  margin-top: 16px;
+  font-size: 16px;
+}
+
+.room-menu .row {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin: 8px 0;
+}
+
+.room-menu button,
+.room-menu input {
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 16px;
+  border: 2px solid #14344a;
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  /* iPhones zoom in on fields with smaller text. */
+  font: inherit;
+  pointer-events: auto;
+}
+
+.room-menu button {
+  background: #14344a;
+  color: #fff;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.room-menu input {
+  width: 420px;
+  min-width: 0;
+}
+
+.room-menu a {
+  display: inline-block;
+  padding: 8px;
+  color: inherit;
+  pointer-events: auto;
+}
+
 .crosshair {
   top: 50%;
   left: 50%;

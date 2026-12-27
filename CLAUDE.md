@@ -4,7 +4,7 @@ Online multiplayer action game in the web browser. Think Counter-Strike, but the
 
 ## Status
 
-Players can join, look around in first person, run, jump, climb stairs, throw snowballs and knock each other out. Everyone plays against everyone for points, and the best player wins the match. There are no teams or player names yet, and players can walk through each other.
+Players can join, look around in first person, run, jump, climb stairs, throw snowballs and knock each other out. Everyone plays against everyone for points, and the best player wins the match. They play in the open game with whoever is there, or in a room with friends. There are no teams or player names yet, and players can walk through each other.
 
 ## Commands
 
@@ -12,7 +12,7 @@ Run these from the root of the project.
 
 - `pnpm install`: install everything
 - `pnpm dev`: run client and server together, then open http://localhost:5173
-- `MAP=<id> pnpm dev`: the same, on another map. The default is `DEFAULT_MAP_ID` in `shared/src/config.ts`.
+- `MAP=<id> pnpm dev`: the same, with the open game on another map. The default is `DEFAULT_MAP_ID` in `shared/src/config.ts`.
 - `PHONE=1 pnpm dev`: the same, and phones on the same Wi-Fi can open the "Network" address it prints
 - `pnpm test`: all tests
 - `pnpm typecheck`, `pnpm lint`, `pnpm build`
@@ -23,7 +23,7 @@ Run these from the root of the project.
 A pnpm workspace with three packages:
 
 - `client/`: the web app, built with Vite. `src/game/game.ts` ties the game together, `src/game/maps` decides how maps look, and `src/net` holds the WebSocket connection.
-- `server/`: the NestJS app. `src/game/game.gateway.ts` handles connections and messages, and `src/game/world.ts` is the running game.
+- `server/`: the NestJS app. `src/game/game.gateway.ts` handles connections and messages, and `src/game/world.ts` is one running game.
 - `shared/`: message types, maps and movement, used by both sides. The others import its built `dist/`, so it is built first. The root scripts do that.
 
 To add a message, define it in `shared/src/messages.ts`, check it in `server/src/game/parse-message.ts` if clients send it, then handle it in the gateway and in the client.
@@ -47,7 +47,17 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - Points, match length and the break are numbers in `MATCH` (`shared/src/match.ts`). `world.ts` runs the match and keeps the points.
 - The server sends `match` with the time and scores only when something in it changes, so at least once a second. `client/src/Scoreboard.tsx` shows it.
 - Snowballs are harmless in the break. A new match resets points, hits and snowballs, and everyone stays where they are.
-- The match starts over when someone joins an empty server. Points are lost when a player disconnects.
+- The match starts over when someone joins an empty game. Points are lost when a player disconnects.
+
+## Rooms
+
+- A room is only its link, `/?room=<code>&map=<id>` (`shared/src/room.ts`). The server starts the room when the first player connects and forgets it when the last one leaves, so a link keeps working later and after a deploy.
+- Anyone with the link can join. The first player's link decides the map.
+- Without a room in the link, players are in the open game, which has no player limit.
+- `ROOM` has the player limit and the maps to choose from. Every map there needs a spawn for each player.
+- The gateway keeps one `World` for each game. When a room is full it sends `full` and disconnects, and the client keeps trying until there is a place.
+- The gateway drops players whose browser stops answering within 20 seconds, so sleeping phones don't keep a place.
+- `client/src/RoomMenu.tsx` has the buttons and the link. On phones the link goes to the share sheet, without a text, because on iPhones Copy would then take the text and drop the link.
 
 ## Phones
 
@@ -78,7 +88,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 ## Online
 
 - Players open https://snowbattle.bekdev.uz, the built client on Cloudflare Workers static assets (`client/wrangler.jsonc`). It connects to https://snowbattle-api.bekdev.uz, a Cloudflare Tunnel to the game server on Bek's Mac, port 3131.
-- Every push to `main` goes online by itself within a few minutes, client and server together, if the tests and build pass. Only push finished work. A deploy restarts the server, so it ends the running match.
+- Every push to `main` goes online by itself within a few minutes, client and server together, if the tests and build pass. Only push finished work. A deploy restarts the server, so it ends every running match. Players get back into their room by themselves.
 - `deploy/deploy.sh` does this on the Mac, in a separate checkout at `~/projects/snowbattle-live`. Don't edit files there. The result shows next to the commit on GitHub, and logs are in `~/Library/Logs/snowbattle/`.
 - `deploy/install.sh` sets up the background jobs. Run it again from the live checkout after changing it or installing another Node version.
 - The game is offline while the Mac is off, asleep or logged out.
@@ -99,11 +109,13 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - A line shows where a snowball will fly
 - Hits give points, and the player with the most points wins
 - Hosting: client on Cloudflare, server on Bek's Mac behind a Cloudflare Tunnel, deployed from GitHub
+- Players can make rooms and share them with friends
 - Two maps to start with: a compact forest, and a house with obstacles and several floors
 
 ## Suggested defaults (not confirmed, change freely)
 
 - Three hits knock a player out for 3 seconds. Making 5 new snowballs takes 2 seconds, and starts with R or when they run out.
+- A room has up to 8 players, and whoever makes it picks the map. The open game stays next to the rooms.
 - A hit gives 10 points and a knockout 20 more. A match lasts 3 minutes, with a 10 second break.
 - The server decides movement, hits, knockouts and points. The client sends player input and draws the result, so a modified client can't cheat by claiming hits.
 - The game loop and three.js objects stay outside React state. React handles menus, HUD and lobby, and does not re-render every frame.
@@ -111,7 +123,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 
 ## Not decided yet
 
-- Other game modes, and players per match
+- Other game modes, and a player limit for the open game
 - Whether players block each other
 - Accounts or guest play
 

@@ -1,8 +1,10 @@
 import { SNOWBALL } from '@snowbattle/shared';
 import { useEffect, useRef, useState } from 'react';
+import { RoomMenu } from './RoomMenu';
 import { MatchResult, Scoreboard } from './Scoreboard';
 import { INITIAL_STATUS, startGame } from './game/game';
 import { isTouchDevice } from './game/touch';
+import { room } from './net/room';
 
 export function App() {
   const container = useRef<HTMLDivElement>(null);
@@ -17,14 +19,15 @@ export function App() {
     [],
   );
 
-  const { connected, online, latency, playing } = status;
+  const { connected, full, online, latency, playing } = status;
   const { carried, reloading, hits, knockouts, backIn, match, playerId } = status;
   return (
     <>
       <div className="game" ref={container} />
       <div className="hud">
         <p role="status">
-          {connected ? `${online} online` : 'Connecting to the server…'}
+          {connected && `${online} ${room ? 'in this room' : 'online'}`}
+          {!connected && (full ? 'This room is full. Waiting for a place…' : 'Connecting to the server…')}
           {connected && latency !== null && `, ${latency} ms`}
         </p>
       </div>
@@ -65,6 +68,7 @@ export function App() {
               <p className="keys">Left click to throw, R to make new snowballs</p>
             </>
           )}
+          <RoomMenu online={online} full={full} />
         </div>
       )}
     </>
