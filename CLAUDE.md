@@ -4,7 +4,7 @@ Online multiplayer action game in the web browser. Think Counter-Strike, but the
 
 ## Status
 
-Players can join, look around in first person, run, jump, climb stairs, throw snowballs and knock each other out. Everyone plays against everyone for points, and the best player wins the match. They play in the open game with whoever is there, or in a room with friends. There are no teams or player names yet, and players can walk through each other.
+Players can join, look around in first person, run, jump, climb stairs, throw snowballs and knock each other out. Everyone plays against everyone for points, and the best player wins the match. All playing happens in rooms. The main page only makes them. There are no teams or player names yet, and players can walk through each other.
 
 ## Commands
 
@@ -12,7 +12,7 @@ Run these from the root of the project.
 
 - `pnpm install`: install everything
 - `pnpm dev`: run client and server together, then open http://localhost:5173
-- `MAP=<id> pnpm dev`: the same, with the open game on another map. The default is `DEFAULT_MAP_ID` in `shared/src/config.ts`.
+- To play on a map that the main page doesn't offer, change the end of a room link to `&map=<id>`, such as `practice`, before anyone is in the room.
 - `PHONE=1 pnpm dev`: the same, and phones on the same Wi-Fi can open the "Network" address it prints
 - `pnpm test`: all tests
 - `pnpm typecheck`, `pnpm lint`, `pnpm build`
@@ -56,8 +56,8 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - A password is optional and chosen when making the room. The link then ends in `&locked=1` but never holds the password. The server answers `locked`, and the client sends the password in `join`, one try for each connection.
 - The server keeps passwords only in memory, for 24 hours after the last player leaves (`KEEP_PASSWORD_MS` in the gateway). After that or a restart, the first player to come back sets it again.
 - The browser tab remembers the password it entered (`client/src/net/room.ts`), so reconnecting doesn't ask again.
-- Without a room in the link, players are in the open game, which has no player limit.
-- `ROOM` has the player limit and the maps to choose from. Every map there needs a spawn for each player.
+- Without a room in the address, the page only offers to make one, in front of a map nobody plays on. The server closes connections without a room.
+- `ROOM` has the player limit and the maps that the main page offers. Every map there needs a spawn for each player.
 - The gateway keeps one `World` for each game. When a room is full it sends `full` and disconnects, and the client keeps trying until there is a place.
 - The gateway drops players whose browser stops answering within 20 seconds, so sleeping phones don't keep a place.
 - `client/src/RoomMenu.tsx` has the buttons, the link and the password form. On phones the link goes to the share sheet, without a text, because on iPhones Copy would then take the text and drop the link.
@@ -83,7 +83,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - A map is a `GameMap` (`shared/src/map.ts`): solid boxes to collide with, and spawns. Add it in `shared/src/maps/` and list it in `index.ts` there.
 - Build stairs from boxes that each rise 0.4 m or less.
 - A map is drawn as plain boxes until it gets its own look in `client/src/game/maps/index.ts`.
-- `forest` (the default) is a 52 x 52 m fenced forest with a play tower in the middle. `house` is a three-floor house with terraces in a 44 x 38 m yard. `practice` is for trying out movement.
+- `forest` is a 52 x 52 m fenced forest with a play tower in the middle. `house` is a three-floor house with terraces in a 44 x 38 m yard. `practice` is for trying out movement.
 - Both ends of a map are the same layout turned around, so neither side has an advantage. In the house only the furniture differs.
 - `forest.ts` and `house.ts` group their boxes by what they are (`forestParts`, `houseParts`), and the client gives each group a material. Move a box there and both collision and looks follow.
 - `shared/src/maps/maps.spec.ts` checks that players can walk to every spawn and floor, and cannot leave the map. Run it after moving anything.
@@ -112,13 +112,13 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - A line shows where a snowball will fly
 - Hits give points, and the player with the most points wins
 - Hosting: client on Cloudflare, server on Bek's Mac behind a Cloudflare Tunnel, deployed from GitHub
-- Players can make rooms and share them with friends, with a password if they like
+- All playing happens in rooms that players make and share with friends, with a password if they like. There is no open game on the main page.
 - Two maps to start with: a compact forest, and a house with obstacles and several floors
 
 ## Suggested defaults (not confirmed, change freely)
 
 - Three hits knock a player out for 3 seconds. Making 5 new snowballs takes 2 seconds, and starts with R or when they run out.
-- A room has up to 8 players, and whoever makes it picks the map. The open game stays next to the rooms.
+- A room has up to 8 players, and whoever makes it picks the map.
 - A hit gives 10 points and a knockout 20 more. A match lasts 3 minutes, with a 10 second break.
 - The server decides movement, hits, knockouts and points. The client sends player input and draws the result, so a modified client can't cheat by claiming hits.
 - The game loop and three.js objects stay outside React state. React handles menus, HUD and lobby, and does not re-render every frame.
@@ -126,7 +126,8 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 
 ## Not decided yet
 
-- Other game modes, and a player limit for the open game
+- Other game modes
+- Whether players without friends online get a way to find others
 - Whether players block each other
 - Accounts or guest play
 

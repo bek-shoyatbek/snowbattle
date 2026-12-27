@@ -1,8 +1,10 @@
-/** Rooms are private games for friends, next to the open game that anyone can join. */
+import { findMap } from './maps/index.js';
+
+/** All playing happens in rooms. Each is a game of its own for whoever has its link. */
 export const ROOM = {
-  /** One for every spawn. The open game has no limit. */
+  /** One for every spawn. */
   maxPlayers: 8,
-  /** Maps to choose from when making a room. */
+  /** Maps to choose from when making a room. A link can also name any other map. */
   mapIds: ['forest', 'house'],
   maxPasswordLength: 32,
 } as const;
@@ -35,10 +37,10 @@ export function roomQuery({ code, mapId, locked }: Room): string {
   return `room=${code}&map=${mapId}${locked ? '&locked=1' : ''}`;
 }
 
-/** Reads `roomQuery` back. Without a valid room it is undefined, which means the open game. */
+/** Reads `roomQuery` back. Without a valid room it is undefined. */
 export function readRoom(query: { get(name: string): string | null }): Room | undefined {
   const code = query.get('room');
   if (!code || !CODE.test(code)) return undefined;
-  const mapId = ROOM.mapIds.find((id) => id === query.get('map')) ?? ROOM.mapIds[0];
+  const mapId = findMap(query.get('map') ?? '')?.id ?? ROOM.mapIds[0];
   return { code, mapId, locked: query.get('locked') !== null };
 }

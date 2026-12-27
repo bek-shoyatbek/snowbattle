@@ -145,8 +145,8 @@ body {
   font-size: 15px;
 }
 
-/* Clicks must not start the game while it asks for the password. */
-.overlay.asking {
+/* Clicks must not start the game before the player is in a room. */
+.overlay.blocking {
   pointer-events: auto;
 }
 

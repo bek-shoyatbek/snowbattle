@@ -1,19 +1,14 @@
 import { ROOM, findMap, type Room } from '@snowbattle/shared';
 import { useRef, useState, type InputHTMLAttributes } from 'react';
 import { isTouchDevice } from './game/touch';
-import { openNewRoom, openRoom, room, roomLink, savedPassword } from './net/room';
+import { openNewRoom, openRoom, roomLink, savedPassword } from './net/room';
 
-/** Makes a room or, inside one, invites friends to it. */
-export function RoomMenu({ online, full }: { online: number; full: boolean }) {
-  if (room) return <Invite room={room} online={online} full={full} />;
-  return <NewRoom />;
-}
-
-function NewRoom() {
+/** Makes a room and opens it. */
+export function NewRoom() {
   const [password, setPassword] = useState('');
   return (
     <div className="room-menu">
-      <p>Or make a room for friends and pick its map</p>
+      <p>Pick a map to make a room, then send friends its link</p>
       <div className="row">
         <PasswordField
           placeholder="Password (optional)"
@@ -72,7 +67,8 @@ function PasswordField(props: InputHTMLAttributes<HTMLInputElement>) {
   );
 }
 
-function Invite({ room, online, full }: { room: Room; online: number; full: boolean }) {
+/** Shows the link of the room to send to friends. */
+export function Invite({ room, online, full }: { room: Room; online: number; full: boolean }) {
   const link = roomLink(room);
   const password = savedPassword();
   const field = useRef<HTMLInputElement>(null);

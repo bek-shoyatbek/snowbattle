@@ -1,11 +1,12 @@
 import { SNOWBALL } from '@snowbattle/shared';
 import { useEffect, useRef, useState } from 'react';
-import { PasswordForm, RoomMenu } from './RoomMenu';
+import { Invite, NewRoom, PasswordForm } from './RoomMenu';
 import { MatchResult, Scoreboard } from './Scoreboard';
 import { INITIAL_STATUS, startGame } from './game/game';
 import { isTouchDevice } from './game/touch';
 import { room } from './net/room';
 
+/** All playing happens in rooms. Without one in the address, the page is for making one. */
 export function App() {
   const container = useRef<HTMLDivElement>(null);
   const [status, setStatus] = useState(INITIAL_STATUS);
@@ -24,13 +25,15 @@ export function App() {
   return (
     <>
       <div className="game" ref={container} />
-      <div className="hud">
-        <p role="status">
-          {connected && `${online} ${room ? 'in this room' : 'online'}`}
-          {!connected && !locked && (full ? 'This room is full. Waiting for a place…' : 'Connecting to the server…')}
-          {connected && latency !== null && `, ${latency} ms`}
-        </p>
-      </div>
+      {room && (
+        <div className="hud">
+          <p role="status">
+            {connected && `${online} in this room`}
+            {!connected && !locked && (full ? 'This room is full. Waiting for a place…' : 'Connecting to the server…')}
+            {connected && latency !== null && `, ${latency} ms`}
+          </p>
+        </div>
+      )}
       {connected && (
         <div className="fight">
           <p>{reloading ? 'Making snowballs…' : `Snowballs ${carried}/${SNOWBALL.carried}`}</p>
@@ -51,13 +54,19 @@ export function App() {
         </div>
       )}
       {playing && !match.over && backIn === 0 && <div className="crosshair" />}
+      {!room && (
+        <div className="overlay blocking">
+          <h1>Snowbattle</h1>
+          <NewRoom />
+        </div>
+      )}
       {room && locked && (
-        <div className="overlay asking">
+        <div className="overlay blocking">
           <h1>Snowbattle</h1>
           <PasswordForm room={room} wrong={locked === 'wrong'} />
         </div>
       )}
-      {!playing && !locked && (
+      {room && !playing && !locked && (
         <div className="overlay">
           <h1>Snowbattle</h1>
           {isTouchDevice() ? (
@@ -74,7 +83,7 @@ export function App() {
               <p className="keys">Left click to throw, R to make new snowballs</p>
             </>
           )}
-          <RoomMenu online={online} full={full} />
+          <Invite room={room} online={online} full={full} />
         </div>
       )}
     </>

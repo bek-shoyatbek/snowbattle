@@ -1,6 +1,6 @@
 import { readRoom, roomCode, roomQuery, type Room } from '@snowbattle/shared';
 
-/** The room this page was opened for, or undefined in the open game. */
+/** The room this page was opened for, or undefined on the page for making one. */
 export const room = readRoom(new URLSearchParams(window.location.search));
 
 /** The address that brings a friend into `target`. */

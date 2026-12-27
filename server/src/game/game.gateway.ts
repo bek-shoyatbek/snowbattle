@@ -10,12 +10,10 @@ import {
   type OnGatewayDisconnect,
 } from '@nestjs/websockets';
 import {
-  DEFAULT_MAP_ID,
   ROOM,
   WS_PATH,
   findMap,
   readRoom,
-  type GameMap,
   type Room,
   type ServerMessage,
 } from '@snowbattle/shared';
@@ -33,10 +31,10 @@ const CHECK_EVERY_MS = 10_000;
  */
 const KEEP_PASSWORD_MS = 24 * 60 * 60 * 1000;
 
-/** One running game, which is the open one or a room. It exists while someone is in it, or longer with a password. */
+/** The running game of one room. It exists while someone is in it, or longer with a password. */
 interface Game {
-  /** The room code, or undefined for the open game. */
-  code: string | undefined;
+  /** The room code. */
+  code: string;
   /** Set by the first player, or empty when anyone with the link can join. */
   password: string;
   world: World;
@@ -52,9 +50,8 @@ export class GameGateway
   implements OnGatewayConnection, OnGatewayDisconnect, OnModuleInit, OnModuleDestroy
 {
   private readonly logger = new Logger(GameGateway.name);
-  private readonly openMap = findOpenMap();
   /** By room code. */
-  private readonly games = new Map<string | undefined, Game>();
+  private readonly games = new Map<string, Game>();
   /** The game each player is in. */
   private readonly gameOf = new Map<WebSocket, Game>();
   /** Who still has to send the password, and for which room. */
@@ -66,7 +63,6 @@ export class GameGateway
   private lastUpdate = 0;
 
   onModuleInit(): void {
-    this.logger.log(`The open game is on "${this.openMap.name}"`);
     this.lastUpdate = performance.now();
     this.timer = setInterval(() => this.update(), 1000 / UPDATES_PER_SECOND);
     this.checkTimer = setInterval(() => {
@@ -82,7 +78,11 @@ export class GameGateway
 
   handleConnection(socket: WebSocket, { url = '' }: IncomingMessage): void {
     const room = readRoom(new URLSearchParams(url.split('?')[1]));
-    if (room && (room.locked || this.games.get(room.code)?.password)) {
+    if (!room) {
+      socket.close();
+      return;
+    }
+    if (room.locked || this.games.get(room.code)?.password) {
       this.asked.set(socket, room);
       this.send(socket, { event: 'locked', data: { wrong: false } });
       return;
@@ -99,13 +99,13 @@ export class GameGateway
     this.enter(socket, room, join.password);
   }
 
-  private enter(socket: WebSocket, room: Room | undefined, password: string): void {
-    const game = this.games.get(room?.code) ?? this.startGame(room, password);
+  private enter(socket: WebSocket, room: Room, password: string): void {
+    const game = this.games.get(room.code) ?? this.startGame(room, password);
     if (game.password !== password) {
       this.send(socket, { event: 'locked', data: { wrong: true } });
       return;
     }
-    if (room && game.players.size >= ROOM.maxPlayers) {
+    if (game.players.size >= ROOM.maxPlayers) {
       this.send(socket, { event: 'full', data: {} });
       socket.close();
       return;
@@ -151,12 +151,11 @@ export class GameGateway
     if (game && playerId && input) game.world.receive(playerId, input.steps);
   }
 
-  private startGame(room: Room | undefined, password: string): Game {
-    const map = room ? findMap(room.mapId)! : this.openMap;
+  private startGame(room: Room, password: string): Game {
     const game: Game = {
-      code: room?.code,
+      code: room.code,
       password,
-      world: new World(map),
+      world: new World(findMap(room.mapId)!),
       players: new Map(),
       sentMatch: '',
       emptySince: 0,
@@ -219,11 +218,4 @@ export class GameGateway
       socket.send(JSON.stringify(message));
     }
   }
-}
-
-function findOpenMap(): GameMap {
-  const id = process.env.MAP ?? DEFAULT_MAP_ID;
-  const map = findMap(id);
-  if (!map) throw new Error(`There is no map called "${id}"`);
-  return map;
 }

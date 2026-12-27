@@ -2,7 +2,7 @@ import type { AddressInfo } from 'node:net';
 import type { INestApplication } from '@nestjs/common';
 import { WsAdapter } from '@nestjs/platform-ws';
 import { Test } from '@nestjs/testing';
-import { DEFAULT_MAP_ID, ROOM, WS_PATH, roomQuery, type ServerMessage } from '@snowbattle/shared';
+import { ROOM, WS_PATH, roomQuery, type ServerMessage } from '@snowbattle/shared';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { WebSocket } from 'ws';
 import { AppModule } from '../app.module.js';
@@ -28,7 +28,11 @@ class TestPlayer {
 
 describe('GameGateway', () => {
   let app: INestApplication;
+  let server: string;
+  /** A room without a password. */
   let url: string;
+  const roomUrl = (code: string, mapId = 'forest', locked = false) =>
+    `${server}?${roomQuery({ code, mapId, locked })}`;
 
   beforeEach(async () => {
     const module = await Test.createTestingModule({ imports: [AppModule] }).compile();
@@ -36,7 +40,8 @@ describe('GameGateway', () => {
     app.useWebSocketAdapter(new WsAdapter(app));
     await app.listen(0);
     const { port } = app.getHttpServer().address() as AddressInfo;
-    url = `ws://localhost:${port}${WS_PATH}`;
+    server = `ws://localhost:${port}${WS_PATH}`;
+    url = roomUrl('00000000');
   });
 
   afterEach(async () => {
@@ -47,8 +52,14 @@ describe('GameGateway', () => {
     const player = new TestPlayer(url);
     await player.waitFor({
       event: 'welcome',
-      data: { playerId: expect.any(String), mapId: DEFAULT_MAP_ID, yaw: expect.any(Number) },
+      data: { playerId: expect.any(String), mapId: 'forest', yaw: expect.any(Number) },
     });
+  });
+
+  it('turns away connections without a room', async () => {
+    const player = new TestPlayer(server);
+    await expect.poll(() => player.socket.readyState).toBe(WebSocket.CLOSED);
+    expect(player.received).toHaveLength(0);
   });
 
   it('tells everyone how many players are online', async () => {
@@ -79,13 +90,12 @@ describe('GameGateway', () => {
     await second.waitFor(names('Player 1', 'Player 2'));
   });
 
-  it('keeps a room apart from other rooms and the open game', async () => {
-    const room = (code: string) => new TestPlayer(`${url}?${roomQuery({ code, mapId: 'house', locked: false })}`);
-    const outsiders = [new TestPlayer(url), room('00000000')];
-    const host = room('abcdefgh');
+  it('keeps rooms apart', async () => {
+    const outsider = new TestPlayer(url);
+    const host = new TestPlayer(roomUrl('abcdefgh', 'house'));
     await host.waitFor({ event: 'welcome', data: expect.objectContaining({ mapId: 'house' }) });
     // The room already plays a map, so another one in the link changes nothing.
-    const friend = new TestPlayer(`${url}?${roomQuery({ code: 'abcdefgh', mapId: 'forest', locked: false })}`);
+    const friend = new TestPlayer(roomUrl('abcdefgh', 'forest'));
     await friend.waitFor({ event: 'welcome', data: expect.objectContaining({ mapId: 'house' }) });
     for (const player of [host, friend]) {
       await player.waitFor({ event: 'online', data: { count: 2 } });
@@ -94,15 +104,13 @@ describe('GameGateway', () => {
         data: expect.objectContaining({ others: [expect.anything()] }),
       });
     }
-    for (const player of outsiders) {
-      await player.waitFor({ event: 'snapshot', data: expect.objectContaining({ others: [] }) });
-      expect(player.received).not.toContainEqual({ event: 'online', data: { count: 2 } });
-    }
+    await outsider.waitFor({ event: 'snapshot', data: expect.objectContaining({ others: [] }) });
+    expect(outsider.received).not.toContainEqual({ event: 'online', data: { count: 2 } });
   });
 
   it('only lets players with the password into a locked room, also after everyone left', async () => {
     const join = async (password: string, locked = true) => {
-      const player = new TestPlayer(`${url}?${roomQuery({ code: 'abcdefgh', mapId: 'forest', locked })}`);
+      const player = new TestPlayer(roomUrl('abcdefgh', 'forest', locked));
       await player.waitFor({ event: 'locked', data: { wrong: false } });
       player.send({ event: 'join', data: { password } });
       return player;
@@ -129,20 +137,19 @@ describe('GameGateway', () => {
   });
 
   it('turns players away from a full room until someone leaves', async () => {
-    const roomUrl = `${url}?${roomQuery({ code: 'abcdefgh', mapId: 'forest', locked: false })}`;
-    const players = Array.from({ length: ROOM.maxPlayers }, () => new TestPlayer(roomUrl));
+    const players = Array.from({ length: ROOM.maxPlayers }, () => new TestPlayer(url));
     for (const player of players) {
       await player.waitFor({ event: 'online', data: { count: ROOM.maxPlayers } });
     }
 
-    const late = new TestPlayer(roomUrl);
+    const late = new TestPlayer(url);
     await late.waitFor({ event: 'full', data: {} });
     await expect.poll(() => late.socket.readyState).toBe(WebSocket.CLOSED);
     expect(late.received).toHaveLength(1);
 
     players[0]!.socket.close();
     await players[1]!.waitFor({ event: 'online', data: { count: ROOM.maxPlayers - 1 } });
-    await new TestPlayer(roomUrl).waitFor({ event: 'online', data: { count: ROOM.maxPlayers } });
+    await new TestPlayer(url).waitFor({ event: 'online', data: { count: ROOM.maxPlayers } });
   });
 
   it('answers a ping and ignores invalid messages', async () => {

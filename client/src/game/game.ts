@@ -1,5 +1,6 @@
 import {
   PLAYER,
+  ROOM,
   SNOWBALL,
   findMap,
   type GameMap,
@@ -9,7 +10,7 @@ import {
 } from '@snowbattle/shared';
 import * as THREE from 'three';
 import { connect } from '../net/connection';
-import { forgetPassword, savedPassword } from '../net/room';
+import { forgetPassword, room, savedPassword } from '../net/room';
 import { AimLine } from './aim-line';
 import { BattleSounds } from './battle-sounds';
 import { startControls } from './controls';
@@ -82,7 +83,7 @@ interface Session {
 }
 
 /**
- * Runs the game inside `container`. `onStatus` gets each part of the status that
+ * Runs the game inside `container`, or only shows a map when the page has no room. `onStatus` gets each part of the status that
  * changes. Returns a function that stops the game and cleans up.
  */
 export function startGame(
@@ -156,7 +157,7 @@ export function startGame(
           forgetPassword();
           onStatus({ locked: 'wrong' });
         } else if (password) {
-          connection.send({ event: 'join', data: { password } });
+          connection?.send({ event: 'join', data: { password } });
         } else {
           onStatus({ locked: 'asked' });
         }
@@ -192,8 +193,8 @@ export function startGame(
     }
   };
 
-  const ping = () => connection.send({ event: 'ping', data: { sentAt: performance.now() } });
-  const connection = connect({
+  const ping = () => connection?.send({ event: 'ping', data: { sentAt: performance.now() } });
+  const connection = room && connect(room, {
     onOpen: ping,
     onMessage: receive,
     onClose() {
@@ -202,6 +203,15 @@ export function startGame(
     },
   });
   const pingTimer = window.setInterval(ping, PING_EVERY_MS);
+
+  if (!room) {
+    const map = findMap(ROOM.mapIds[0])!;
+    const { position, yaw } = map.spawns[0]!;
+    winter.cover(map);
+    winter.scene.add(buildMap(map));
+    camera.position.set(position.x, position.y + PLAYER.eyeHeight, position.z);
+    controls.yaw = yaw;
+  }
 
   let previous: number | undefined;
   renderer.setAnimationLoop(() => {
@@ -216,7 +226,7 @@ export function startGame(
       unsent.push(...steps);
       // Two steps per message keeps the traffic down and adds little delay.
       if (unsent.length >= 2) {
-        connection.send({ event: 'input', data: { steps: unsent } });
+        connection?.send({ event: 'input', data: { steps: unsent } });
         unsent = [];
       }
       const { x, y, z } = session.player.viewPosition;
@@ -236,7 +246,7 @@ export function startGame(
   return () => {
     renderer.setAnimationLoop(null);
     window.clearInterval(pingTimer);
-    connection.close();
+    connection?.close();
     controls.stop();
     speaker.stop();
     resizeObserver.disconnect();
