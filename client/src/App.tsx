@@ -1,6 +1,7 @@
 import { SNOWBALL, SNOWBALL_KINDS, levelFor } from '@snowbattle/shared';
 import { useEffect, useRef, useState } from 'react';
 import { CharacterPicker } from './CharacterPicker';
+import { Chat } from './Chat';
 import { Icon, type IconName } from './Icon';
 import { Lobby } from './Lobby';
 import { DeleteRoom, ExitButton, Invite, LogIn, NewRoom, PasswordForm, Players, PublicRooms, Spinner } from './RoomMenu';
@@ -16,6 +17,7 @@ const KEYS: { keys: string[]; icon: IconName; label: string }[] = [
   { keys: ['Space'], icon: 'jump', label: 'Jump' },
   { keys: ['C'], icon: 'crouch', label: 'Sit down' },
   { keys: ['R'], icon: 'reload', label: 'Make new snowballs' },
+  { keys: ['Enter'], icon: 'chat', label: 'Chat' },
 ];
 
 /** All playing happens in rooms. Without one in the address, the page is for finding or making one. */
@@ -200,6 +202,16 @@ export function App() {
             {roomButtons}
           </Invite>
         </div>
+      )}
+      {/* On top of the lobby and of who won. */}
+      {room && connected && !dressing && (
+        <Chat
+          lines={status.chat}
+          playerId={playerId}
+          inLobby={lobby !== undefined}
+          canWrite={lobby !== undefined || playing}
+          onSay={(text) => game.current!.say(text)}
+        />
       )}
       {dressing && (
         <div className="overlay blocking dressing">

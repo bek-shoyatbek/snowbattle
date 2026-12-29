@@ -4,7 +4,7 @@ Online multiplayer action game in the web browser. Think Counter-Strike, but the
 
 ## Status
 
-Players can join, look around in first person, run, jump, sit down, climb stairs, throw snowballs and knock each other out. Everyone plays against everyone for points, and the best player wins the match. All playing happens in rooms, where players wait in a lobby until the manager starts the match. The main page makes rooms and lists the public ones. Players log in with only a name. The manager can add bots, which the computer plays. There are no teams yet, and players can walk through each other.
+Players can join, look around in first person, run, jump, sit down, climb stairs, throw snowballs and knock each other out. Everyone plays against everyone for points, and the best player wins the match. All playing happens in rooms, where players wait in a lobby until the manager starts the match. The main page makes rooms and lists the public ones. Players log in with only a name. The manager can add bots, which the computer plays. Players can chat in the lobby and during a match. There are no teams yet, and players can walk through each other.
 
 ## Commands
 
@@ -75,6 +75,15 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - `client/src/game/lineup.ts` draws the waiting players with `createFigure`, and their names as HTML. `client/src/Lobby.tsx` has the buttons. Where they stand on a map is in `STAGES` (`client/src/game/maps/index.ts`), and a map without one uses its first spawn.
 - Screens held upright show three players next to each other, and the others on steps behind them.
 - A match starts without a click only where the browser allows it. Everyone else gets the Play button first.
+
+## Chat
+
+- Everyone in a room can write to everyone else in it, in the lobby and during a match (`client/src/Chat.tsx`). Enter or Y opens the field on computers, and the button with the bubble on phones.
+- During a match, sending closes the field and lines fade after 8 seconds. In the lobby both stay. When a match starts or ends the field closes, and keeps what was typed.
+- While someone types, the keys don't move them, but the mouse still aims and throws (`controls.ts`).
+- On phones the open field is at the top of the screen, because the keyboard covers the bottom.
+- `cleanChat` and `ChatLimit` in `shared/src/chat.ts` decide what may be sent: 100 characters, and 5 messages in 10 seconds. The server drops the rest.
+- The server passes messages on and keeps none, so whoever joins later doesn't see them. Keep it so, also for the admin panel.
 
 ## Bots
 
@@ -193,6 +202,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 - In gun mode a rock comes after 3 hits (takes 2 hearts), fire after 6 (takes 1, then burns 2 more in 2 seconds) and a bomb after 10 (takes 2 from everyone within 3 m). A knockout costs one upgrade, and a new match starts everyone from plain snowballs.
 - The admin panel shows private rooms too. Removing a player counts only for that room, and there is no list of banned players.
 - A room has up to 7 bots, and new rooms have none. Only the manager changes them, in the lobby. All have the same level: easy, normal (which rooms start with) or hard.
+- Chat is for the whole room, and there is no word filter and no way to mute someone. The admin panel can remove a player.
 - Running is 7 m/s, normal speed 5.5 and sitting 2.5. There is no stamina. Computers hold Shift to run and C to sit. It is not Ctrl, because Ctrl+W closes the tab.
 - A hit gives 10 points and a knockout 20 more. A match lasts 3 minutes, with a 10 second break.
 - The server decides movement, hits, knockouts and points. The client sends player input and draws the result, so a modified client can't cheat by claiming hits.

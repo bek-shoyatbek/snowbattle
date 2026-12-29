@@ -1,5 +1,6 @@
 import {
   ADMIN_PATH,
+  CHAT,
   LOOKS,
   ROOM,
   WS_PATH,
@@ -494,6 +495,46 @@ describe('rooms', () => {
     await expect.poll(() => host.socket.readyState).toBe(WebSocket.CLOSED);
     const back = await enter('Host');
     expect(back.received).not.toContainEqual(started);
+  });
+
+  it('passes chat on to everyone in the room, before and during a match', async () => {
+    const host = await enter('Host');
+    const guest = await enter('Guest');
+    const said = (name: string, text: string) => ({
+      event: 'chat',
+      data: { playerId: expect.any(String), name, coat: expect.any(Number), text },
+    });
+    const say = (player: TestPlayer, text: unknown) => player.send({ event: 'chat', data: { text } });
+    const outsider = new TestPlayer(roomUrl(otherCode));
+    await outsider.waitFor({ event: 'online', data: { count: 1 } });
+
+    // Not valid, or from someone who hasn't said who they are.
+    for (const text of ['', ' \u200B ', 5, 'a'.repeat(5000)]) say(host, text);
+    const nameless = new TestPlayer(url);
+    await nameless.waitFor({ event: 'online', data: { count: 3 } });
+    say(nameless, 'who am I');
+
+    say(host, ' hi \n all ');
+    for (const player of [host, guest, nameless]) await player.waitFor(said('Host', 'hi all'));
+    host.start();
+    await guest.waitFor(started);
+    say(guest, 'got you');
+    await host.waitFor(said('Guest', 'got you'));
+
+    const chats = (player: TestPlayer) => player.received.filter(({ event }) => event === 'chat');
+    expect(chats(host)).toHaveLength(2);
+    expect(chats(outsider)).toHaveLength(0);
+  });
+
+  it('stops a player from flooding the chat, but not the others', async () => {
+    const host = await enter('Host');
+    const guest = await enter('Guest');
+    for (let i = 0; i < CHAT.burst * 3; i++) host.send({ event: 'chat', data: { text: `spam ${i}` } });
+    host.send({ event: 'ping', data: {} });
+    await host.waitFor({ event: 'pong', data: {} });
+    guest.send({ event: 'chat', data: { text: 'stop' } });
+    await host.waitFor({ event: 'chat', data: expect.objectContaining({ text: 'stop' }) });
+    expect(host.received.filter(({ event }) => event === 'chat')).toHaveLength(CHAT.burst + 1);
   });
 
   it('answers a ping and ignores invalid messages', async () => {

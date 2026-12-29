@@ -152,7 +152,10 @@ export function startControls(
   document.addEventListener(
     'mousedown',
     (event) => {
-      if (isCaptured() && event.button === 0) press(THROW);
+      if (!isCaptured()) return;
+      // Or a click would end typing in the chat, which goes on while the player throws.
+      event.preventDefault();
+      if (event.button === 0) press(THROW);
     },
     { signal },
   );
@@ -166,7 +169,8 @@ export function startControls(
   document.addEventListener(
     'keydown',
     (event) => {
-      if (!isPlaying() || !GAME_KEYS.has(event.code)) return;
+      // Whoever types in the chat isn't walking.
+      if (!isPlaying() || !GAME_KEYS.has(event.code) || event.target instanceof HTMLInputElement) return;
       event.preventDefault();
       held.add(event.code);
     },

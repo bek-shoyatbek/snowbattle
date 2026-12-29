@@ -3,6 +3,8 @@ const ICONS = {
   play: '<path d="M7 4l13 8-13 8z" fill="currentColor"/>',
   players:
     '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-4 3-6 6.5-6s6.5 2 6.5 6M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.3c2.2.8 3.5 2.7 3.5 5.7"/>',
+  chat: '<path d="M4 4.5h16a1.5 1.5 0 0 1 1.5 1.5v9a1.5 1.5 0 0 1-1.5 1.5h-8L7 21v-4.5H4A1.5 1.5 0 0 1 2.5 15V6A1.5 1.5 0 0 1 4 4.5zM7.5 9h9M7.5 12.5h5"/>',
+  send: '<path d="M3 11.5L21 3l-6 18-4-7.5zM11 13.5L21 3"/>',
   copy: '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h8"/>',
   check: '<path d="M5 12.5l5 5L19.5 7"/>',
   share: '<path d="M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7"/>',

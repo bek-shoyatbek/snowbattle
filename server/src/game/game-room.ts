@@ -1,5 +1,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import {
+  CHAT,
+  ChatLimit,
   LOOKS,
   ROOM,
   findMap,
@@ -17,7 +19,7 @@ import {
 import { LOBBY_NAME, type Env } from '../env.js';
 import { botsFor } from './bots.js';
 import { REPORT_EVERY_MS } from './lobby.js';
-import { parseBots, parseCharacter, parseInput, parseJoin, parseName, parseStart } from './parse-message.js';
+import { parseBots, parseCharacter, parseChat, parseInput, parseJoin, parseName, parseStart } from './parse-message.js';
 import { World } from './world.js';
 
 const UPDATES_PER_SECOND = 30;
@@ -33,6 +35,8 @@ const CHECK_EVERY_MS = { match: 10_000, lobby: 30_000 };
  * return sets them again. A deleted room stays closed for as long.
  */
 const KEEP_ROOM_MS = 24 * 60 * 60 * 1000;
+/** Shorter than in the browser, because messages can arrive closer together than they were sent. */
+const CHAT_BURST_MS = CHAT.burstMs - 1000;
 
 /** What a room keeps in storage, so that it survives sleep and restarts. Decided by the first player and their link. */
 interface Kept {
@@ -80,6 +84,7 @@ export class GameRoom extends DurableObject<Env> {
   private readonly asked = new Map<WebSocket, Room>();
   /** When each player last sent something other than a ping. */
   private readonly heard = new Map<WebSocket, number>();
+  private readonly chatLimits = new Map<WebSocket, ChatLimit>();
   /** The scores as last sent, because only changes are sent. */
   private sentMatch = '';
   /** Only runs during a match, because it keeps the room awake. */
@@ -168,6 +173,11 @@ export class GameRoom extends DurableObject<Env> {
         if (player && dressed) this.dress(socket, player, dressed.character);
         break;
       }
+      case 'chat': {
+        const chat = parseChat(message.data);
+        if (player && chat) this.say(socket, player, chat.text);
+        break;
+      }
       case 'input': {
         const input = parseInput(message.data);
         if (player && input) this.world?.receive(player.id, input.steps);
@@ -210,6 +220,7 @@ export class GameRoom extends DurableObject<Env> {
     this.players.clear();
     this.asked.clear();
     this.heard.clear();
+    this.chatLimits.clear();
     this.endMatch();
     if (this.kept) this.report();
     this.kept = undefined;
@@ -294,6 +305,7 @@ export class GameRoom extends DurableObject<Env> {
     if (!player) return;
     this.players.delete(socket);
     this.heard.delete(socket);
+    this.chatLimits.delete(socket);
     this.world?.removePlayer(player.id);
     this.report();
     if (this.players.size === 0) {
@@ -326,6 +338,15 @@ export class GameRoom extends DurableObject<Env> {
     if (this.isCreator(player)) send(socket, { event: 'creator', data: {} });
     this.world?.rename(player.id, name);
     if (!this.world) this.broadcastLobby();
+  }
+
+  /** Passes a message on and forgets it. Nobody talks before `rename` knows that the admin didn't remove them. */
+  private say(socket: WebSocket, { id, key, name, character }: Player, text: string): void {
+    if (key === undefined) return;
+    const limit = this.chatLimits.get(socket) ?? new ChatLimit(CHAT_BURST_MS);
+    this.chatLimits.set(socket, limit);
+    if (!limit.allow(Date.now())) return;
+    this.broadcast({ event: 'chat', data: { playerId: id, name, coat: character.coat, text } });
   }
 
   /** When someone else wears the coat, the player gets another one. */

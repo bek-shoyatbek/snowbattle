@@ -32,6 +32,8 @@ export interface ClientEvents {
   bots: { count: number; level: BotLevel };
   /** Only from the creator. Deletes the room. */
   close: Record<string, never>;
+  /** Something to say to everyone in the room, see `CHAT`. */
+  chat: { text: string };
   /** What the player did, one entry per movement step, oldest first. */
   input: { steps: InputStep[] };
 }
@@ -84,6 +86,8 @@ export interface ServerEvents {
   removed: Record<string, never>;
   /** Sent to everyone in the same game when one of them connects or disconnects. */
   online: { count: number };
+  /** What a player said. The sender gets it too. `coat` is the colour they wear, from `LOOKS`. */
+  chat: { playerId: string; name: string; coat: number; text: string };
   /** Answers a `ping`. */
   pong: Record<string, never>;
   /** Where everyone is, sent many times a second. */

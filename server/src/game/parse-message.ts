@@ -3,6 +3,7 @@ import {
   MAX_START_SECONDS,
   MAX_STEPS_PER_MESSAGE,
   ROOM,
+  cleanChat,
   cleanName,
   readCharacter,
   type ClientEvents,
@@ -52,6 +53,13 @@ export function parseBots(body: unknown): Partial<ClientEvents['bots']> | undefi
 export function parseCharacter(body: unknown): ClientEvents['character'] | undefined {
   const character = isRecord(body) ? readCharacter(body.character) : undefined;
   return character && { character };
+}
+
+export function parseChat(body: unknown): ClientEvents['chat'] | undefined {
+  // Characters can take more than one place in a string, but not this many.
+  if (!isRecord(body) || typeof body.text !== 'string' || body.text.length > 1000) return undefined;
+  const text = cleanChat(body.text);
+  return text ? { text } : undefined;
 }
 
 export function parseInput(body: unknown): ClientEvents['input'] | undefined {

@@ -35,6 +35,8 @@ const FIELD_OF_VIEW = 75;
 const MIN_SIDE_VIEW = 55;
 /** Phones that draw fewer frames a second than this get a lower resolution. */
 const SMOOTH_FPS = 45;
+/** Chat lines to keep. */
+const CHAT_LINES = 8;
 
 export interface GameStatus {
   connected: boolean;
@@ -65,6 +67,8 @@ export interface GameStatus {
   /** Until the server says which one it is, the one in the link. */
   mode: Mode;
   match: ServerEvents['match'];
+  /** What players said since this page was opened, oldest first. Only the last ones. */
+  chat: ChatLine[];
   /** Missing during a match. */
   lobby?: LobbyStatus;
   /** For the main page, once the server has sent them. */
@@ -75,6 +79,13 @@ export interface LobbyStatus extends Omit<ServerEvents['lobby'], 'startsIn'> {
   /** When the timer starts the match, on the clock of `performance.now()`. */
   startsAt?: number;
 }
+
+export type ChatLine = ServerEvents['chat'] & {
+  /** Counts up, to tell lines apart. */
+  number: number;
+  /** When it came, on the clock of `performance.now()`. */
+  at: number;
+};
 
 export const INITIAL_STATUS: GameStatus = {
   connected: false,
@@ -93,11 +104,14 @@ export const INITIAL_STATUS: GameStatus = {
   playerId: '',
   mode: room?.mode ?? 'simple',
   match: { secondsLeft: 0, over: false, scores: [] },
+  chat: [],
 };
 
 export interface Game {
   /** Tells the room that the saved character changed. */
   sendCharacter(): void;
+  /** Tells everyone in the room something. It comes back like what the others say. */
+  say(text: string): void;
   /** Only works for the manager. `null` stops the timer. */
   startMatch(seconds: number | null): void;
   /** How many bots play and how good they are. Only works for the manager. */
@@ -149,6 +163,7 @@ export function startGame(
   let unsent: InputStep[] = [];
   /** The fight as last told to `onStatus`, which only wants changes. */
   let shownFight = '';
+  let chat: ChatLine[] = [];
   /** True once this player asked to delete the room, so they don't need to be told. */
   let closing = false;
 
@@ -257,6 +272,12 @@ export function startGame(
         session?.others.dress(message.data);
         onStatus({ match: message.data });
         break;
+      case 'chat': {
+        const number = (chat.at(-1)?.number ?? 0) + 1;
+        chat = [...chat, { ...message.data, number, at: performance.now() }].slice(-CHAT_LINES);
+        onStatus({ chat });
+        break;
+      }
       case 'pong':
         onStatus({ latency: Math.round(performance.now() - pingedAt) });
         break;
@@ -351,6 +372,7 @@ export function startGame(
   };
   return {
     sendCharacter,
+    say: (text) => connection.send({ event: 'chat', data: { text } }),
     startMatch: (seconds) => connection.send({ event: 'start', data: { seconds } }),
     setBots: (count, level) => connection.send({ event: 'bots', data: { count, level } }),
     closeRoom() {

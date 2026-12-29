@@ -1,5 +1,6 @@
 export * from './admin.js';
 export * from './character.js';
+export * from './chat.js';
 export * from './config.js';
 export { CELL, explore } from './explore.js';
 export * from './map.js';
