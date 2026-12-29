@@ -16,7 +16,7 @@ To play with friends, make a room, with a password if you like, and send them it
 
 Rooms have two modes. Simple is a plain snowball fight. In gun mode your snowballs turn into rocks, fire and bombs as you hit more people.
 
-Play it at https://snowbattle.bekdev.uz.
+Play it at https://snowbattle.webplay.uz.
 
 ## Run it
 

@@ -11,13 +11,20 @@
     ]
   },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["GameRoom", "Lobby"] }],
-  "routes": [{ "pattern": "snowbattle.bekdev.uz", "custom_domain": true }],
+  // The second address is the old one, which links out there still use.
+  "routes": [
+    { "pattern": "snowbattle.webplay.uz", "custom_domain": true },
+    { "pattern": "snowbattle.bekdev.uz", "custom_domain": true }
+  ],
   "workers_dev": false,
   "preview_urls": false,
   "env": {
     // A Worker of its own, `snowbattle-staging`, so its rooms are not the ones on the real address.
     "staging": {
-      "routes": [{ "pattern": "staging.snowbattle.bekdev.uz", "custom_domain": true }],
+      "routes": [
+        { "pattern": "staging.snowbattle.webplay.uz", "custom_domain": true },
+        { "pattern": "staging.snowbattle.bekdev.uz", "custom_domain": true }
+      ],
       "durable_objects": {
         "bindings": [
           { "name": "ROOMS", "class_name": "GameRoom" },
