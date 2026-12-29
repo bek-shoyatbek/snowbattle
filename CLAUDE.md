@@ -152,7 +152,7 @@ To add a message, define it in `shared/src/messages.ts`, check it in `server/src
 ## Online
 
 - Everything runs on Cloudflare's free Workers plan: https://snowbattle.webplay.uz serves the built client, takes the WebSockets at `/ws` and answers the admin panel at `/api/admin`. `wrangler.jsonc` sets it up.
-- The game was at snowbattle.bekdev.uz (and staging.snowbattle.bekdev.uz) before. The same Workers still answer there, so old links open the same rooms. Keep those addresses in `wrangler.jsonc`.
+- The game was at snowbattle.bekdev.uz (and staging.snowbattle.bekdev.uz) before. The same Workers still answer there, and `index.html` and `admin.html` send browsers on to the new address with the same room. Keep those addresses in `wrangler.jsonc`.
 - `server/src/index.ts` sends each connection to a Durable Object: `GameRoom`, one for each room code, or `Lobby`, a single one with the list of public rooms. Cloudflare starts a room near its first player.
 - Every push to `main` goes online by itself in about a minute. The result shows next to the commit on GitHub as "Workers Builds: snowbattle". Only push finished work. `pnpm build && pnpm run deploy` puts the current files online by hand.
 - New work goes to the `staging` branch first, which is online at https://staging.snowbattle.webplay.uz. A push there goes online by itself too, shown as "Workers Builds: snowbattle-staging". Merge `staging` into `main` to put it on the real address. By hand it is `pnpm build && pnpm run deploy:staging`.
